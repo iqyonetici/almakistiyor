@@ -22,7 +22,7 @@ export default function Iletisim() {
 
       <h2 style={h2Style}>İletişim</h2>
       <p style={pStyle}>
-        <strong>E-posta:</strong> iqyonetici@gmail.com
+        <strong>E-posta:</strong> almakistiyor@gmail.com
       </p>
 
       <div style={kutuStyle}>

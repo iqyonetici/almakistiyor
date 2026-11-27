@@ -43,17 +43,50 @@ export async function son7GunIlan() {
 }
 
 // ===== KULLANICI YÖNETİMİ =====
-export async function kullanicilariGetir(arama = '') {
+export async function kullanicilariGetir(arama = '', filtreler = {}) {
   if (!supabase) return []
-  let q = supabase.from('kullanicilar').select('*').order('created_at',{ascending:false}).limit(200)
+  const { sehir = '', paket = '', siralama = 'yeni' } = filtreler
+  let q = supabase.from('kullanicilar').select('*').eq('silindi', false)
   if (arama) q = q.or(`ad.ilike.%${arama}%,email.ilike.%${arama}%`)
+  if (sehir) q = q.eq('sehir', sehir)
+  if (paket) q = q.eq('paket', paket)
+  q = q.order('created_at', { ascending: siralama === 'eski' }).limit(200)
   const { data } = await q
-  return data || []
+  const kullanicilar = data || []
+  const { data: adminler } = await supabase.from('adminler').select('email')
+  const adminEmailler = new Set((adminler || []).map(a => a.email))
+  return kullanicilar.map(k => ({ ...k, isAdmin: adminEmailler.has(k.email) }))
 }
 
-export async function kullaniciEngelle(id, engelli) {
+// Kayıtlı kullanıcıların bulunduğu benzersiz şehir listesi (filtre dropdown'ı için)
+export async function kullaniciSehirleriGetir() {
+  if (!supabase) return []
+  const { data } = await supabase.from('kullanicilar').select('sehir').eq('silindi', false).not('sehir', 'is', null)
+  const set = new Set((data || []).map(r => r.sehir).filter(Boolean))
+  return Array.from(set).sort((a, b) => a.localeCompare(b, 'tr'))
+}
+
+export async function kullaniciEngelle(id, engelli, not = null) {
   if (!supabase) return
-  return await supabase.from('kullanicilar').update({ engelli }).eq('id', id)
+  const guncelleme = { engelli }
+  if (engelli) guncelleme.engel_notu = not || null
+  return await supabase.from('kullanicilar').update(guncelleme).eq('id', id)
+}
+
+export async function kullaniciSil(id, email) {
+  if (!supabase) return
+  const sonuc = await supabase.from('kullanicilar').update({ silindi: true }).eq('id', id)
+  if (email) {
+    await supabase.from('ilanlar').update({ durum: 'pasif' }).eq('kullanici_email', email)
+  }
+  return sonuc
+}
+
+export async function kullaniciSifreSifirla(email) {
+  if (!supabase) return { error: 'Supabase yok' }
+  const redirectTo = typeof window !== 'undefined' ? `${window.location.origin}/giris` : undefined
+  const { error } = await supabase.auth.resetPasswordForEmail(email, redirectTo ? { redirectTo } : undefined)
+  return { error: error?.message || null }
 }
 
 export async function kullaniciPaketDegistir(id, paket, periyot = 'aylik') {
@@ -69,6 +102,35 @@ export async function kullaniciPaketDegistir(id, paket, periyot = 'aylik') {
     gunluk_mesaj_hakki: gunlukMesaj,
     paket_bitis: paket === 'ucretsiz' ? null : new Date(Date.now()+gunSayisi*24*60*60*1000).toISOString(),
   }).eq('id', id)
+}
+
+// Kullanıcı detay paneli: ilanları + mesajları + şikayet/destek kayıtları (email bazlı eşleştirme)
+export async function kullaniciDetay(email) {
+  if (!supabase || !email) return { ilanlar: [], mesajlar: [], destek: [], sikayetlerYapilan: [], sikayetlerAlinan: [] }
+
+  const [ilanlarR, mesajlarR, destekR, sikayetYapilanR] = await Promise.all([
+    supabase.from('ilanlar').select('*').eq('kullanici_email', email).order('created_at',{ascending:false}),
+    supabase.from('mesajlar').select('*').or(`gonderen_email.eq.${email},alici_email.eq.${email}`).order('created_at',{ascending:false}).limit(50),
+    supabase.from('destek_talepleri').select('*').eq('kullanici_email', email).order('created_at',{ascending:false}),
+    supabase.from('sikayetler').select('*').eq('sikayet_eden_email', email).order('created_at',{ascending:false}),
+  ])
+
+  const ilanlar = ilanlarR.data || []
+  // Kullanıcının ilanları hakkında yapılan şikayetler (ilan_id tip uyumsuzluğuna karşı text cast ile manuel eşleştirme)
+  let sikayetlerAlinan = []
+  if (ilanlar.length > 0) {
+    const { data: tumSikayetler } = await supabase.from('sikayetler').select('*')
+    const ilanIdSeti = new Set(ilanlar.map(i => String(i.id)))
+    sikayetlerAlinan = (tumSikayetler || []).filter(s => ilanIdSeti.has(String(s.ilan_id)))
+  }
+
+  return {
+    ilanlar,
+    mesajlar: mesajlarR.data || [],
+    destek: destekR.data || [],
+    sikayetlerYapilan: sikayetYapilanR.data || [],
+    sikayetlerAlinan,
+  }
 }
 
 // ===== ŞİKAYETLER =====
@@ -105,38 +167,52 @@ export async function bugunkuIlanSayisi(email) {
   return count || 0
 }
 
+// ===== DESTEK TALEPLERİ (kullanıcı tarafı — /iletisim formu) =====
+// İletişim formundan gelen yeni destek talebini destek_talepleri tablosuna yazar.
+// RLS: "Herkes destek talebi olusturabilir" INSERT policy'si zaten kurulu
+// (bkz. CLAUDE.md — iletisim sayfası kurulumu).
+export async function destekTalebiOlustur(form) {
+  if (!supabase) return { data: null, error: 'Supabase bağlı değil' }
+  const { data, error } = await supabase.rpc('destek_talebi_olustur', {
+    p_tur: form.tur || 'soru',
+    p_konu: form.konu,
+    p_kullanici_ad: form.ad || null,
+    p_kullanici_email: form.email,
+    p_mesaj: form.mesaj,
+  })
+  return { data, error }
+}
+
 // ===== DESTEK TALEPLERİ (admin) =====
 export async function adminDestekTalepleri() {
   if (!supabase) return []
-  const { data } = await supabase.from('destek_talepleri').select('*').order('created_at',{ascending:false})
+  const { data } = await supabase.rpc('admin_destek_talepleri_getir')
   return data || []
 }
 export async function adminDestekYanitla(id, yanit, durum) {
   if (!supabase) return
-  return await supabase.from('destek_talepleri').update({
-    admin_yanit: yanit, durum: durum || 'cozuldu', yanit_tarihi: new Date().toISOString(),
-  }).eq('id', id)
+  return await supabase.rpc('admin_destek_yanitla', {
+    p_id: id,
+    p_yanit: yanit,
+    p_durum: durum || 'cozuldu',
+  })
 }
 export async function adminDestekDurum(id, durum) {
   if (!supabase) return
-  return await supabase.from('destek_talepleri').update({ durum }).eq('id', id)
+  return await supabase.rpc('admin_destek_durum', {
+    p_id: id,
+    p_durum: durum,
+  })
 }
 
-// ===== DESTEK TALEBİ OLUŞTURMA (kullanıcı tarafı / iletişim formu) =====
-// İletişim sayfasından gönderilir, admin panelinde "Yeni" olarak görünür.
-export async function destekTalebiOlustur({ tur, konu, ad, email, mesaj }) {
-  if (!supabase) return { hata: 'Bağlantı yok' }
-  if (!konu?.trim() || !mesaj?.trim() || !email?.trim()) {
-    return { hata: 'Konu, e-posta ve mesaj zorunludur' }
+// ===== ADMIN ROL YONETIMI =====
+export async function adminRolAta(email, adminYap) {
+  if (!supabase || !email) return { error: 'Gecersiz parametre' }
+  if (adminYap) {
+    const { error } = await supabase.from('adminler').upsert({ email }, { onConflict: 'email' })
+    return { error: error?.message || null }
+  } else {
+    const { error } = await supabase.from('adminler').delete().eq('email', email)
+    return { error: error?.message || null }
   }
-  const { error } = await supabase.from('destek_talepleri').insert({
-    tur: tur || 'soru',
-    konu: konu.trim(),
-    kullanici_ad: ad?.trim() || 'Anonim',
-    kullanici_email: email.trim(),
-    mesaj: mesaj.trim(),
-    durum: 'yeni',
-  })
-  if (error) return { hata: error.message }
-  return { basarili: true }
 }

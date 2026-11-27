@@ -105,7 +105,7 @@ ${ilanSatirlari.join('')}
 </urlset>`
 
   res.setHeader('Content-Type', 'application/xml')
-  res.setHeader('Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=86400')
+  res.setHeader('Cache-Control', 'public, s-maxage=86400, stale-while-revalidate=604800')
   res.write(xml)
   res.end()
 

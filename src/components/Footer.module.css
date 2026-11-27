@@ -49,3 +49,11 @@
 @media (max-width: 380px) {
   .grid { grid-template-columns: 1fr; }
 }
+
+
+/* Mobilde sabit alt menü (Navbar bottomNav, 64px) footer'ın son satırını kapatmasın diye pay bırakıyoruz */
+@media (max-width: 768px) {
+  .footer {
+    padding-bottom: calc(64px + 24px + env(safe-area-inset-bottom, 0px));
+  }
+}

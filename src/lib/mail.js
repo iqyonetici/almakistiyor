@@ -67,6 +67,28 @@ export async function ilanOlusturulduMaili(alici, ad, ilanBaslik) {
   return gonder(alici, 'Talebiniz alındı', sablon('Talebiniz onay sürecinde', icerik, 'Talebimi Görüntüle', `${SITE_URL}/panel`))
 }
 
+// Admin'e yeni Pro uyelik bildirimi
+export async function adminProUyelikMaili(kullaniciAdi, kullaniciEmail, paketAdi, periyot, tutar) {
+  const icerik = `
+    Yeni bir Pro uyelik satin alindi:<br><br>
+    <strong>Kullanici:</strong> ${kullaniciAdi} (${kullaniciEmail})<br>
+    <strong>Paket:</strong> ${paketAdi}<br>
+    <strong>Periyot:</strong> ${periyot === 'yil' ? 'Yillik' : 'Aylik'}<br>
+    <strong>Tutar:</strong> ${tutar} TL
+  `
+  return gonder('almakistiyor@gmail.com', 'Yeni Pro uyelik: ' + kullaniciAdi, sablon('Yeni Pro uyelik satin alindi', icerik, null, null))
+}
+// Admin'e yeni ilan bildirimi
+export async function adminYeniIlanMaili(ilanBaslik, kategori, sehir, ilanId) {
+  const icerik = `
+    Yeni bir talep onay bekliyor:<br><br>
+    <strong>Başlık:</strong> ${ilanBaslik}<br>
+    <strong>Kategori:</strong> ${kategori || '-'}<br>
+    <strong>Şehir:</strong> ${sehir || '-'}<br><br>
+    Onaylamak veya reddetmek için admin panele git.
+  `
+  return gonder('almakistiyor@gmail.com', 'Yeni talep onay bekliyor: ' + ilanBaslik, sablon('Yeni talep geldi', icerik, 'Admin Panele Git', `${SITE_URL}/admin`))
+}
 // 2. İlan onaylandı (yayında)
 export async function ilanOnaylandiMaili(alici, ad, ilanBaslik) {
   const icerik = `

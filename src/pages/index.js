@@ -10,7 +10,7 @@ function lokasyonEki(k) {
   const son = k.slice(-1).toLowerCase()
   return (kalin.includes(u) ? (sert.includes(son)?'ta':'da') : (sert.includes(son)?'te':'de'))
 }
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { useRouter } from 'next/router'
 import { useAuth } from '../context/AuthContext'
 import SeoMeta from '../components/SeoMeta'
@@ -48,6 +48,29 @@ export default function Home() {
   const [aktifIslemTuru, setAktifIslemTuru] = useState(null)
   const [mobilPanelAcik, setMobilPanelAcik] = useState(false)
   const [panelIpucu, setPanelIpucu] = useState(false)
+  const [seritTop, setSeritTop] = useState(null) // px, null = varsayilan (dikey ortada)
+  const seritSurukleRef = useRef({ suruklendi: false, baslangicY: 0, baslangicTop: 0 })
+
+  const seritPointerDown = (e) => {
+    e.currentTarget.setPointerCapture(e.pointerId)
+    const mevcutTop = seritTop !== null ? seritTop : (typeof window !== 'undefined' ? window.innerHeight * 0.5 : 400)
+    seritSurukleRef.current = { suruklendi: false, baslangicY: e.clientY, baslangicTop: mevcutTop }
+  }
+  const seritPointerMove = (e) => {
+    if (e.buttons === 0) return
+    const fark = e.clientY - seritSurukleRef.current.baslangicY
+    if (Math.abs(fark) > 5) seritSurukleRef.current.suruklendi = true
+    if (!seritSurukleRef.current.suruklendi) return
+    let yeniTop = seritSurukleRef.current.baslangicTop + fark
+    const minTop = 50
+    const maxTop = (typeof window !== 'undefined' ? window.innerHeight : 800) - 50
+    yeniTop = Math.max(minTop, Math.min(maxTop, yeniTop))
+    setSeritTop(yeniTop)
+  }
+  const seritTikla = () => {
+    if (seritSurukleRef.current.suruklendi) { seritSurukleRef.current.suruklendi = false; return }
+    setMobilPanelAcik(true)
+  }
   const [sayfa, setSayfa] = useState(1)
   const SAYFA_BOYUT = 12
   useEffect(() => {
@@ -92,6 +115,13 @@ export default function Home() {
     }
     setFormOpen(true)
   }
+  useEffect(() => {
+    if (!router.isReady) return
+    if (router.query.ilanver === '1') {
+      formAc()
+      router.replace('/', undefined, { shallow: true })
+    }
+  }, [router.isReady, router.query.ilanver, user])
   const [stats, setStats] = useState({ ilanSayisi: 0, kullaniciSayisi: 0 })
   const [kategoriAgaci, setKategoriAgaci] = useState([])
   const [kelimeIndex, setKelimeIndex] = useState(0)
@@ -208,10 +238,13 @@ export default function Home() {
 
           // En spesifik kategori adı (sv3/sv4 — Daire, Labrador vb.)
           let neAraniyor = ''
-          if (yol.length > 0) {
+          if (d.kategori === 'emlak') {
+            const islemKelimeleri = ['satılık','kiralık','devren','turistik']
+            const sonYolLabel = yol[yol.length - 1]?.label || ''
+            const sonYolIslemMi = islemKelimeleri.some(k => sonYolLabel.toLowerCase().includes(k))
+            neAraniyor = d.emlak_tip || (!sonYolIslemMi ? sonYolLabel : '') || 'Emlak'
+          } else if (yol.length > 0) {
             neAraniyor = yol[yol.length - 1]?.label || ''
-          } else if (d.kategori === 'emlak') {
-            neAraniyor = d.emlak_tip || 'Emlak'
           }
 
           // İŞ MAKİNELERİ: "Satılık Ekskavatör arıyorum" gibi
@@ -290,8 +323,20 @@ export default function Home() {
   }, [yukle])
 
   const filtered = ilanlar
-    .filter(i => !filterSehir || i.sehir === filterSehir || !i.sehir)
-    .filter(i => !filterIlce || !i.ilce || i.ilce === filterIlce)
+    .filter(i => {
+      if (!filterSehir) return true
+      if (i.sehir === filterSehir) return true
+      if (!i.sehir && (!i.konumlar || i.konumlar.length === 0)) return true
+      if (Array.isArray(i.konumlar) && i.konumlar.some(k => k?.sehir === filterSehir)) return true
+      return false
+    })
+    .filter(i => {
+      if (!filterIlce) return true
+      if (i.ilce === filterIlce) return true
+      if (!i.ilce && (!i.konumlar || i.konumlar.length === 0)) return true
+      if (Array.isArray(i.konumlar) && i.konumlar.some(k => k?.ilce === filterIlce)) return true
+      return false
+    })
     .filter(i => {
       if (!filterTarih) return true
       const t = new Date(i.created_at || Date.now()), now = new Date()
@@ -417,6 +462,23 @@ export default function Home() {
 
   async function handleSubmit(data) {
     const sonuc = await ilanOlustur(data, user)
+    // Meta Pixel: Lead event
+    if (sonuc?.data && !sonuc?.error && typeof window !== 'undefined' && window.fbq) {
+      window.fbq('track', 'Lead')
+    }
+    // Admin'e bildirim maili gonder (hata olursa akisi durdurmasin)
+    if (sonuc?.data && !sonuc?.error) {
+      fetch('/api/admin-bildirim', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ilanBaslik: sonuc.data.aciklama || data.kategori,
+          kategori: data.kategori,
+          sehir: data.sehir,
+          ilanId: sonuc.data.id,
+        }),
+      }).catch(() => {})
+    }
     // Misafir ilan sayacını artır
     if (!user?.email) {
       const v = Number(localStorage.getItem('misafir_ilan') || 0) + 1
@@ -472,7 +534,7 @@ export default function Home() {
               .ak-mobil-logo{font-size:22px;font-weight:700;color:#fff;margin-top:2px}
               .ak-mobil-com{color:#F5A623;font-weight:400;font-size:18px}
             }
-            .ak-flow{display:flex;align-items:stretch;margin:10px auto 0;max-width:660px;width:100%;gap:1px}
+            .ak-flow{display:flex;align-items:stretch;margin:10px auto 0;max-width:660px;width:100%;gap:2px;background:#064E3B}
             .ak-adim{
               flex:1;min-height:60px;
               display:flex;flex-direction:row;align-items:center;justify-content:center;gap:6px;
@@ -480,74 +542,58 @@ export default function Home() {
               clip-path:polygon(0 0,calc(100% - 12px) 0,100% 50%,calc(100% - 12px) 100%,0 100%,12px 50%);
             }
             .ak-adim:first-child{clip-path:polygon(0 0,calc(100% - 12px) 0,100% 50%,calc(100% - 12px) 100%,0 100%);padding-left:12px}
-            .ak-a1{background:#0D7A6B}.ak-a2{background:#0f8f7e}.ak-a3{background:#12a48f}.ak-a4{background:#F5A623}
+            .ak-a1{background:#0E6B56}.ak-a2{background:#0E6B56}.ak-a3{background:#0E6B56}.ak-a4{background:#F97316}
             .ak-ikon{font-size:16px;flex-shrink:0;line-height:1}
-            .ak-yazi{font-size:11px;font-weight:700;color:#fff;letter-spacing:.2px;line-height:1.3;text-align:left}
-            .ak-a4 .ak-yazi{color:#7a4d00}
+            .ak-yazi{font-size:15px;font-weight:700;color:#fff;letter-spacing:.2px;line-height:1.3;text-align:left}
+            .ak-a4 .ak-yazi{color:#fff}
             @media(max-width:640px){
-              .ak-flow{display:flex!important;grid-template-columns:unset;gap:1px;margin-top:8px;max-width:100%;padding:0}
-              .ak-adim{clip-path:polygon(0 0,calc(100% - 8px) 0,100% 50%,calc(100% - 8px) 100%,0 100%,8px 50%)!important;border-radius:0;padding:10px 4px 10px 12px;flex-direction:column;align-items:center;gap:3px;min-height:56px}
-              .ak-adim:first-child{clip-path:polygon(0 0,calc(100% - 8px) 0,100% 50%,calc(100% - 8px) 100%,0 100%)!important;padding-left:6px}
-              .ak-ikon{font-size:16px}
-              .ak-yazi{text-align:center;font-size:9.5px;font-weight:700;letter-spacing:.1px;line-height:1.25}
-              .ak-a4 .ak-yazi{color:#7a4d00}
+              .ak-flow{display:flex!important;grid-template-columns:unset;gap:2px;margin-top:8px;max-width:100%;padding:0;background:#064E3B}
+              .ak-adim{clip-path:polygon(0 0,calc(100% - 8px) 0,100% 50%,calc(100% - 8px) 100%,0 100%,8px 50%)!important;border-radius:0;padding:8px 4px;flex-direction:column;align-items:center;gap:3px;min-height:56px}
+              .ak-adim:first-child{clip-path:polygon(0 0,calc(100% - 8px) 0,100% 50%,calc(100% - 8px) 100%,0 100%)!important;padding-left:4px}
+              .ak-ikon{font-size:15px}
+              .ak-yazi{text-align:center;font-size:14px;font-weight:700;letter-spacing:0;line-height:1.2;text-wrap:balance}
+              .ak-a4 .ak-yazi{color:#fff}
             }
             .ak-mobil-hero{margin-bottom:4px!important}
           `}</style>
           <div className="ak-flow">
-            <div className="ak-adim ak-a1"><div className="ak-ikon">🛒</div><div className="ak-yazi">Ne istediğini yaz</div></div>
-            <div className="ak-adim ak-a2"><div className="ak-ikon">📣</div><div className="ak-yazi">İlanın yayına girer</div></div>
-            <div className="ak-adim ak-a3"><div className="ak-ikon">📲</div><div className="ak-yazi">Satıcılar seni bulur</div></div>
-            <div className="ak-adim ak-a4"><div className="ak-ikon">🏆</div><div className="ak-yazi">En iyisini seç</div></div>
-          </div>
-
-          {/* Büyük İlan Ver butonu + arama — sadece mobilde */}
-          <div style={{margin:'12px auto 0',maxWidth:520,width:'100%',display:'flex',flexDirection:'column',gap:10}}>
-            <button
-              onClick={formAc}
-              className="ak-mobil-btn"
-              style={{width:'100%',background:'#F5A623',color:'#7a4d00',border:'none',borderRadius:14,padding:'15px 0',fontSize:17,fontWeight:800,cursor:'pointer',letterSpacing:.3,boxShadow:'0 2px 12px rgba(245,166,35,0.3)'}}>
-              + Ücretsiz Alım İlanı Ver
-            </button>
-            {/* Mobil arama — sadece küçük ekranda */}
-            <div className="ak-mobil-arama">
-              <input
-                type="text"
-                value={aramaMetni}
-                onChange={e => setAramaMetni(e.target.value)}
-                placeholder="İlan ara: kategori, şehir..."
-                style={{width:'100%',boxSizing:'border-box',padding:'14px 18px',fontSize:14,border:'2px solid rgba(255,255,255,0.55)',borderRadius:12,outline:'none',background:'rgba(255,255,255,0.18)',color:'#fff',fontWeight:500}}
-              />
-            </div>
-          </div>
-          <style>{`
-            .ak-mobil-arama{display:none}
-            .ak-mobil-btn{display:none}
-            @media(max-width:768px){
-              .ak-mobil-arama{display:block}
-              .ak-mobil-btn{display:block!important}
-            }
-            @media(max-width:768px){.ak-mobil-arama input::placeholder{color:rgba(255,255,255,0.7)}}
-          `}</style>
-          {stats.ilanSayisi >= 10 && (
-          <div className={styles.heroStats}>
-            <div className={styles.stat}>
-              <span className={styles.statNum}>{stats.ilanSayisi.toLocaleString('tr-TR')}</span>
-              <span className={styles.statLabel}>aktif talep</span>
-            </div>
-            <div className={styles.stat}>
-              <span className={styles.statNum}>{stats.kullaniciSayisi.toLocaleString('tr-TR')}</span>
-              <span className={styles.statLabel}>kullanıcı</span>
-            </div>
-          </div>
-          )}
-        </div>
+            <div className="ak-adim ak-a1"><div className="ak-ikon">✏️</div><div className="ak-yazi">Aradığını<br/>Yaz</div></div>
+            <div className="ak-adim ak-a2"><div className="ak-ikon">⚡</div><div className="ak-yazi">Satıcılar<br/>Görsün</div></div>
+            <div className="ak-adim ak-a3"><div className="ak-ikon">📞</div><div className="ak-yazi">Teklifler<br/>Gelsin</div></div>
+            <div className="ak-adim ak-a4"><div className="ak-ikon">🏆</div><div className="ak-yazi">En İyisini<br/>Seç</div></div>
+</div>
+<div style={{maxWidth:1100,margin:'20px auto 0',padding:'0 16px', display:'flex', justifyContent:'center'}}>
+<div style={{
+    background:'#0D5C46', border:'1px solid #F5A623', borderRadius:10,
+    padding:'12px 18px', textAlign:'center', display:'inline-block'
+  }}>
+<div style={{fontSize:'clamp(13px,2.8vw,17px)', fontWeight:700, color:'#fff'}}>
+      <span style={{whiteSpace:'nowrap'}}>ⓘ&nbsp; Klasik ilan sitesi değildir –</span>{' '}
+      <span style={{color:'#F5A623', fontWeight:800, whiteSpace:'nowrap'}}>Sen yazıyorsun, satıcılar teklif gönderiyor</span>
+    </div>
+  </div>
+</div>
+<div style={{maxWidth:1100,margin:'12px auto 0',marginBottom:4,padding:'0 16px', display:'flex', justifyContent:'center'}}>
+  <button
+    onClick={formAc}
+    style={{
+      width:'auto', minWidth:260, background:'#F5A623', color:'#7a4d00', border:'none',
+      borderRadius:14, padding:'15px 40px', fontSize:17, fontWeight:800,
+      cursor:'pointer', letterSpacing:.3, boxShadow:'0 2px 12px rgba(245,166,35,0.3)'
+    }}>
+    + Ücretsiz Teklif Al
+  </button>
+</div>
+ </div>
       </section>
 
       {/* Mobil: Sol kenar dikey KATEGORİLER şeridi */}
       <button
         className={`${styles.kenarSerit} ${panelIpucu ? styles.kenarSeritIpucu : ''}`}
-        onClick={() => setMobilPanelAcik(true)}
+        style={seritTop !== null ? { top: seritTop, transform: 'none' } : undefined}
+        onClick={seritTikla}
+        onPointerDown={seritPointerDown}
+        onPointerMove={seritPointerMove}
         aria-label="Kategorileri aç"
       >
         <span className={styles.kenarSeritIkon}>☰</span>
@@ -599,7 +645,7 @@ export default function Home() {
           <div className={styles.welcomeInner}>
             <span className={styles.welcomeText}>Merhaba, {user.ad}!</span>
             <div className={styles.welcomeBtns}>
-              <a href="/panel" className={styles.welcomeBtnPrimary}>📋 İlanlarım</a>
+              <a href="/panel" className={styles.welcomeBtnPrimary}>📋 Taleplerim</a>
               <a href="/panel?tab=mesajlar" className={styles.welcomeBtnSecondary}>💬 Mesajlarım{anaOkunmamis > 0 && <span style={{marginLeft:5,background:'#E53E3E',color:'white',borderRadius:9,padding:'1px 7px',fontSize:11,fontWeight:700}}>{anaOkunmamis}</span>}</a>
             </div>
           </div>
@@ -610,15 +656,15 @@ export default function Home() {
         <aside className={styles.sidebar}>
           <div className={styles.ctaCard}>
             <h4>Talep ver, satıcılar seni bulsun</h4>
-            <p className={styles.ctaCardAlt}>Ücretsiz ilan oluştur, teklifler gelsin.</p>
-            <button className={styles.ctaWhite} onClick={formAc}>+ İlan Oluştur</button>
+            <p className={styles.ctaCardAlt}>Ücretsiz talep oluştur, teklifler gelsin.</p>
+            <button className={styles.ctaWhite} onClick={formAc}>+ Ücretsiz Teklif Al</button>
           </div>
 
           <div className={styles.filterCard}>
             <div className={styles.filterTitle}>🔍 Filtrele</div>
 
             <div className={styles.filterGroup}>
-              <label className="form-label">🔎 İlan Ara</label>
+              <label className="form-label">🔎 Talep Ara</label>
               <input
                 className="form-control"
                 type="text"
@@ -681,7 +727,13 @@ export default function Home() {
             </select>
           </div>
           <div className={styles.listHeader}>
-            <div className={styles.listCount}><strong>{filtered.length.toLocaleString('tr-TR')}</strong> talep ilanı</div>
+            
+            <div className={styles.listHeaderRight}>
+              {(activeCategory || aktifFiltre) && (
+                <button className={styles.filtreTemizleInce} onClick={() => handleKatChange('', null)}>
+                  ✕ Filtreyi temizle
+                </button>
+              )}
             <select className={styles.sortSelect} value={sort} onChange={e => setSort(e.target.value)}>
               <option value="yeni">En yeni</option>
               <option value="eski">En eski</option>
@@ -690,6 +742,7 @@ export default function Home() {
               <option value="ucuz">En düşük bütçe</option>
               <option value="pahali">En yüksek bütçe</option>
             </select>
+            </div>
           </div>
           <div className={styles.listGrid}>
             {filtered.length === 0 ? (
@@ -713,6 +766,20 @@ export default function Home() {
                     if (konusma) await kMG({ konusmaId: konusma.id, gonderenEmail: user?.email || 'anonim', gonderenAd: user ? `${user.ad || ''} ${user.soyad || ''}`.trim() : 'Anonim', metin: mesaj, gonderenAliciMi: false })
                     // Alıcıya bildirim maili (hata olsa engellemez)
                     
+                    // Alıcıya push bildirim (hata olsa mesaj akışını engellemez)
+                    const aliciEmailBildirim = il.kullanici_email || il.email || ''
+                    if (aliciEmailBildirim) {
+                      fetch('/api/bildirim-gonder', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                          email: aliciEmailBildirim,
+                          baslik: `${(user ? `${user.ad || ''}`.trim() : '') || 'Yeni'} size mesaj gönderdi`,
+                          govde: mesaj.slice(0, 100),
+                          tur: 'mesaj',
+                        }),
+                      }).catch(() => {})
+                    }
                     setMesajHaklari(p => ({ ...p, [il.id]: { gonderilenBuKisiye: (p[il.id]?.gonderilenBuKisiye || 0) + 1 } }))
                     setKalanGenel(p => Math.max(0, p - 1))
                     return true

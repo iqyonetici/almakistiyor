@@ -8,6 +8,30 @@ import Footer from '../components/Footer'
 import styles from './panel.module.css'
 import { kullanicIlanlari, konusmalariGetir, konusmaMesajlariGetir, konusmaMesajGonder, konusmaOkunduIsaretle } from '../lib/db'
 
+// ===== Mesajlarda telefon numarası paylaşımını engelle (IlanForm.js ile aynı mantık) =====
+function metinTelefonVarMi(deger) {
+  const metin = deger || ''
+  // Metni boşlukla ayrılmış öbeklere böl. Ardışık sadece-rakam öbeklerini birleştirerek
+  // 10-11 haneli bir telefon numarası oluşup oluşmadığını kontrol et. Böylece
+  // "4343 22 2323 21 13 05542980504" gibi önce alakasız sayılar sonra gerçek numara
+  // olan metinlerde de numara bulunur, ama "1000000 1000 1000" gibi tek bir büyük
+  // sayının İÇİNDEN yanlış eşleşme olmaz — çünkü her öbek kendi başına bir birim
+  // sayılır, öbek içi kaymaya (kayan pencere) izin verilmez.
+  const kelimeler = metin.split(/\s+/).filter(k => k.length > 0)
+  for (let i = 0; i < kelimeler.length; i++) {
+    if (!/^\d+$/.test(kelimeler[i])) continue
+    let birlesik = ''
+    for (let j = i; j < kelimeler.length && /^\d+$/.test(kelimeler[j]); j++) {
+      birlesik += kelimeler[j]
+      if (birlesik.length > 11) break
+      if (birlesik.length === 10 || birlesik.length === 11) {
+        if (birlesik[0] === '0' || birlesik[0] === '5') return true
+      }
+    }
+  }
+  return false
+}
+
 // Demo ilanlar — alici1@demo.com hesabına ait
 const DEMO_TALEPLER = []
 
@@ -19,6 +43,7 @@ export default function Panel() {
   const router = useRouter()
   const [aktifTab, setAktifTab] = useState('talepler')
   const [formOpen, setFormOpen] = useState(false)
+  const [duzenlenecekIlan, setDuzenlenecekIlan] = useState(null)
   const [talepler, setTalepler] = useState(DEMO_TALEPLER)
   const [konusmalar, setKonusmalar] = useState([]) // Gerçek konuşmalar
   const [seciliKonusma, setSeciliKonusma] = useState(null)
@@ -47,6 +72,8 @@ export default function Panel() {
           tarih: new Date(d.created_at).toLocaleDateString('tr-TR'),
           durum: d.durum, goruntuleme: d.goruntuleme || 0, bitisTarihi: d.bitis_tarihi, suresiDoldu: d.bitis_tarihi ? new Date(d.bitis_tarihi) < new Date() : false,
           mesajSayisi: 0,
+          bekleyenDegisiklik: !!d.bekleyen_degisiklik,
+          ham: d,
           detay: [d.fiyat_min&&d.fiyat_max ? '₺'+Number(d.fiyat_min).toLocaleString('tr-TR')+' – ₺'+Number(d.fiyat_max).toLocaleString('tr-TR') : null, d.m2_min&&d.m2_max ? d.m2_min+'–'+d.m2_max+' m²' : null, d.oda, d.emlak_tip].filter(Boolean).join(' | ')
         })))
       })
@@ -80,6 +107,10 @@ export default function Panel() {
 
   async function mesajGonderKonusma() {
     if (!yanitMetni.trim() || !seciliKonusma || yanitGonderiliyor) return
+    if (metinTelefonVarMi(yanitMetni)) {
+      alert('📵 Telefon numarası paylaşamazsınız — iletişim bilgisi platform üzerinden güvenli şekilde sağlanır.')
+      return
+    }
     setYanitGonderiliyor(true)
     const rolAlici = seciliKonusma.alici_email === user.email
     const { data } = await konusmaMesajGonder({
@@ -95,6 +126,20 @@ export default function Panel() {
         ? {...x, son_mesaj: yanitMetni.slice(0,100), guncellendi_at: new Date().toISOString()}
         : x
       ))
+      // Karsi tarafa push bildirim (hata olsa mesaj akisini engellemez)
+      const aliciEmailBildirim = rolAlici ? seciliKonusma.satici_email : seciliKonusma.alici_email
+      if (aliciEmailBildirim) {
+        fetch('/api/bildirim-gonder', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: aliciEmailBildirim,
+            baslik: `${(user.ad || '').trim() || 'Yeni'} size mesaj gönderdi`,
+            govde: yanitMetni.slice(0, 100),
+            tur: 'mesaj',
+          }),
+        }).catch(() => {})
+      }
     }
     setYanitMetni('')
     setYanitGonderiliyor(false)
@@ -202,9 +247,16 @@ export default function Panel() {
                     </div>
                     <span className={`${styles.durumBadge} ${ilan.durum==='aktif'?styles.durumAktif:styles.durumPasif}`}>{ilan.durum}</span>
                   </div>
+                  {ilan.bekleyenDegisiklik && <div style={{background:'#FFFBEB',border:'1px solid #FDE68A',color:'#92400E',borderRadius:8,padding:'10px 14px',fontSize:13,margin:'10px 0'}}>🔄 Düzenleme talebiniz onay bekliyor. Onaylanana kadar ilanınız mevcut haliyle yayında.</div>}
                   {ilan.suresiDoldu && ilan.durum !== 'aktif' && <div style={{background:'#FEF2F2',border:'1px solid #FECACA',color:'#B91C1C',borderRadius:8,padding:'10px 14px',fontSize:13,margin:'10px 0',display:'flex',alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',gap:8}}><span>⚠️ 30 günlük ilan süreniz doldu. İsterseniz ücretsiz 30 gün daha aktif edebilirsiniz.</span><button onClick={() => ilanToggle(ilan.id)} style={{background:'#0D7A6B',color:'white',border:'none',borderRadius:7,padding:'8px 14px',fontSize:12.5,fontWeight:600,cursor:'pointer',fontFamily:'inherit'}}>🔄 30 Gün Daha Yayınla</button></div>}<div className={styles.ilanAlt}>
                     <button className={styles.ilanBtn} onClick={() => { setAktifTab('mesajlar'); setFiltreIlan(String(ilan.id)) }}>
                       💬 Mesajları Gör ({ilan.mesajSayisi})
+                    </button>
+                    <button className={styles.ilanBtn} disabled={ilan.bekleyenDegisiklik}
+                      title={ilan.bekleyenDegisiklik ? 'Bekleyen bir düzenlemeniz onaylanana kadar tekrar düzenleyemezsiniz' : ''}
+                      style={ilan.bekleyenDegisiklik ? {opacity:.5,cursor:'not-allowed'} : undefined}
+                      onClick={() => { if (!ilan.bekleyenDegisiklik) setDuzenlenecekIlan(ilan.ham) }}>
+                      ✏️ Düzenle
                     </button>
                     <button className={styles.ilanBtn} onClick={() => ilanToggle(ilan.id)}>
                       {ilan.durum==='aktif'?'⏸ Pasife Al':'▶ Aktife Al'}
@@ -331,12 +383,16 @@ export default function Panel() {
                   />
                   <button className="btn-primary"
                     style={{padding:'12px 20px',flexShrink:0}}
-                    disabled={!yanitMetni.trim() || yanitGonderiliyor}
+                    disabled={!yanitMetni.trim() || yanitGonderiliyor || metinTelefonVarMi(yanitMetni)}
                     onClick={mesajGonderKonusma}>
                     {yanitGonderiliyor ? '...' : 'Gönder →'}
                   </button>
                 </div>
-                <p style={{fontSize:11,color:'var(--text-3)',marginTop:4}}>Enter ile gönder, Shift+Enter yeni satır</p>
+                {metinTelefonVarMi(yanitMetni) ? (
+                  <p style={{fontSize:11,color:'#c0392b',marginTop:4,fontWeight:600}}>📵 Telefon numarası paylaşamazsınız — iletişim bilgisi platform üzerinden güvenli şekilde sağlanır.</p>
+                ) : (
+                  <p style={{fontSize:11,color:'var(--text-3)',marginTop:4}}>Enter ile gönder, Shift+Enter yeni satır</p>
+                )}
               </div>
             </div>
           )}
@@ -385,8 +441,15 @@ export default function Panel() {
       </div>
 
       <Footer />
-      <IlanForm open={formOpen} onClose={() => setFormOpen(false)} user={user}
+      <IlanForm open={formOpen || !!duzenlenecekIlan} onClose={() => { setFormOpen(false); setDuzenlenecekIlan(null) }} user={user}
+        duzenlenecekIlan={duzenlenecekIlan}
         onSubmit={d => {
+          if (duzenlenecekIlan) {
+            // Düzenleme onaya gönderildi: listede rozet göstermek için bekleyenDegisiklik işaretlenir,
+            // asıl alanlar (eski hali) DEĞİŞTİRİLMEZ — admin onaylayana kadar mevcut ilan aynen kalır.
+            setTalepler(p => p.map(i => i.id === duzenlenecekIlan.id ? { ...i, bekleyenDegisiklik: true } : i))
+            return
+          }
           const yeni = { id: Date.now(), baslik: `${d.sehir}${d.ilce?' '+d.ilce:''} — ${d.kategori}`, kategori: d.kategori, tarih: 'Az önce', durum: 'aktif', goruntuleme: 0, mesajSayisi: 0, detay: '' }
           setTalepler(p => [yeni, ...p])
         }}

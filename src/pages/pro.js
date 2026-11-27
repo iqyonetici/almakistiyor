@@ -8,6 +8,32 @@ import { paketleriGetir } from '../lib/adminDB'
 
 export default function Pro() {
   const { user } = useAuth()
+  const [odemeYukleniyor, setOdemeYukleniyor] = useState(false)
+
+  async function handleOdeme(paketKod) {
+    if (!user) { window.location.href = '/giris'; return }
+    if (odemeYukleniyor) return
+    setOdemeYukleniyor(true)
+    try {
+      const res = await fetch('/api/pro/checkout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kullaniciId: user.id, paketKod, periyot }),
+      })
+      const veri = await res.json()
+      if (!res.ok || !veri.basarili) {
+        alert(veri.hata || 'Ödeme başlatılamadı, lütfen tekrar deneyin.')
+        setOdemeYukleniyor(false)
+        return
+      }
+      window.location.href = veri.paymentPageUrl
+    } catch (err) {
+      console.error('Ödeme hatası:', err)
+      alert('Bir hata oluştu, lütfen tekrar deneyin.')
+      setOdemeYukleniyor(false)
+    }
+  }
+
   const [paketler, setPaketler] = useState([])
   const [yukleniyor, setYukleniyor] = useState(true)
   const [periyot, setPeriyot] = useState('ay')
@@ -258,7 +284,7 @@ export default function Pro() {
                         <div style={s.ctaMevcut}>✓ Mevcut planınız</div>
                       ) : (
                         <button style={s.cta}
-                          onClick={() => alert('Ödeme sistemi yakında! Şimdilik destek ekibimizle iletişime geçin.')}>
+                          onClick={() => handleOdeme(p.kod)}>
                           {user ? "Pro'ya Yükselt" : 'Üye Ol ve Başla'} →
                         </button>
                       )}

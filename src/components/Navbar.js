@@ -139,7 +139,7 @@ export default function Navbar({ activeCategory, onCategoryChange, onIlanVer, ka
                   type="text"
                   value={aramaMetni}
                   onChange={e => aramaGonder(e.target.value)}
-                  placeholder="İlan ara: kategori, şehir veya açıklama..."
+                  placeholder="Talep ara: kategori, şehir veya açıklama..."
                   style={{width:'100%',boxSizing:'border-box',padding:'9px 36px 9px 36px',fontSize:13,border:'1.5px solid #e0e0e0',borderRadius:8,outline:'none',background:'#f9f9f9',color:'#111',transition:'border-color .15s'}}
                   onFocus={e=>e.target.style.borderColor='#0D7A6B'}
                   onBlur={e=>e.target.style.borderColor='#e0e0e0'}
@@ -152,7 +152,7 @@ export default function Navbar({ activeCategory, onCategoryChange, onIlanVer, ka
               <button
                 onClick={() => onIlanVer ? onIlanVer() : null}
                 style={{whiteSpace:'nowrap',display:'flex',alignItems:'center',gap:6,background:'#F5A623',color:'#7a4d00',border:'none',borderRadius:8,padding:'9px 16px',fontSize:13,fontWeight:700,cursor:'pointer',flexShrink:0}}>
-                + Ücretsiz Alım İlanı Ver
+                + Ücretsiz Teklif Al
               </button>
             </div>
             <style>{`.ak-desktop-only{display:flex}@media(max-width:768px){.ak-desktop-only{display:none!important}}`}</style>
@@ -317,7 +317,7 @@ export default function Navbar({ activeCategory, onCategoryChange, onIlanVer, ka
         </button>
         <button className={styles.navItemAdd} onClick={() => onIlanVer ? onIlanVer() : router.push("/")}>
           <span className={styles.addCircle}>+</span>
-          <span className={styles.navLabel}>İlan Ver</span>
+          <span className={styles.navLabel}>Teklif Al</span>
         </button>
         <Link href="/panel?tab=mesajlar" className={styles.navItem}>
           <span className={styles.navIcon}>💬</span>

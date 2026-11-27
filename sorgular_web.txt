@@ -1,0 +1,229 @@
+﻿
+scratch\old_index.js:37:  const { user } = useAuth(); const [anaOkunmamis, setAnaOkunmamis] = useState(0); const [heroY
+azi, setHeroYazi] = useState(''); useEffect(() => { const kel = ['Araba','Ev','Telefon','├ûzel ders','Hasta bak─▒c─▒','
+Boya badana','Trakt├Âr','Yavru k├Âpek','Laptop','Daire']; let ki = 0, h = 0, sil = false, t; function adim() { const k 
+= kel[ki]; if (!sil) { h++; setHeroYazi(k.slice(0, h)); if (h === k.length) { sil = true; t = setTimeout(adim, 1400); r
+eturn; } } else { h--; setHeroYazi(k.slice(0, h)); if (h === 0) { sil = false; ki = (ki + 1) % kel.length; } } t = setT
+imeout(adim, sil ? 45 : 95); } adim(); return () => clearTimeout(t); }, []); useEffect(() => { let aktif = true; async 
+function say() { if (!user?.email) { setAnaOkunmamis(0); return; } try { const { supabase } = await import('../lib/supa
+base'); if (!supabase) return; const { data: a } = await supabase.from('konusmalar').select('okunmamis_alici').eq('alic
+i_email', user.email); const { data: s } = await supabase.from('konusmalar').select('okunmamis_satici').eq('satici_emai
+l', user.email); const t = (a||[]).reduce((x,k)=>x+(k.okunmamis_alici||0),0) + (s||[]).reduce((x,k)=>x+(k.okunmamis_sat
+ici||0),0); if (aktif) setAnaOkunmamis(t); } catch (e) {} } say(); const z = setInterval(say, 60000); return () => { ak
+tif = false; clearInterval(z); }; }, [user]);
+scratch\old_index.js:84:    const interval = setInterval(() => {
+scratch\old_index.js:184:        const { count: ilanCount } = await supabase.from('ilanlar').select('*', { count: 'exac
+t', head: true }).eq('durum', 'aktif')
+scratch\old_index.js:185:        const { count: kullaniciCount } = await supabase.from('kullanicilar').select('*', { co
+unt: 'exact', head: true })
+scratch\old_navbar.js:59:  const [tumPaketler, setTumPaketler] = useState([]); const [okunmamisMesaj, setOkunmamisMesaj
+] = useState(0); useEffect(() => { let aktif = true; async function mesajSay() { if (!user?.email) { setOkunmamisMesaj(
+0); return; } try { const { supabase } = await import('../lib/supabase'); if (!supabase) return; const { data: a } = aw
+ait supabase.from('konusmalar').select('okunmamis_alici').eq('alici_email', user.email); const { data: s } = await supa
+base.from('konusmalar').select('okunmamis_satici').eq('satici_email', user.email); const toplam = (a||[]).reduce((t,k)=
+>t+(k.okunmamis_alici||0),0) + (s||[]).reduce((t,k)=>t+(k.okunmamis_satici||0),0); if (aktif) setOkunmamisMesaj(toplam)
+; } catch (e) {} } mesajSay(); const zamanlayici = setInterval(mesajSay, 60000); return () => { aktif = false; clearInt
+erval(zamanlayici); }; }, [user]);
+src\components\Navbar.js:67:  const [tumPaketler, setTumPaketler] = useState([]); const [okunmamisMesaj, setOkunmamisMe
+saj] = useState(0); useEffect(() => { let aktif = true; async function mesajSay() { if (!user?.email) { setOkunmamisMes
+aj(0); return; } try { const { supabase } = await import('../lib/supabase'); if (!supabase) return; const { data: a } =
+ await supabase.from('konusmalar').select('okunmamis_alici').eq('alici_email', user.email); const { data: s } = await s
+upabase.from('konusmalar').select('okunmamis_satici').eq('satici_email', user.email); const toplam = (a||[]).reduce((t,
+k)=>t+(k.okunmamis_alici||0),0) + (s||[]).reduce((t,k)=>t+(k.okunmamis_satici||0),0); if (aktif) setOkunmamisMesaj(topl
+am); } catch (e) {} } mesajSay(); const zamanlayici = setInterval(mesajSay, 60000); return () => { aktif = false; clear
+Interval(zamanlayici); }; }, [user]);
+src\context\AuthContext.js:45:      .from('kullanicilar')
+src\context\AuthContext.js:56:        .from('kullanicilar')
+src\context\AuthContext.js:65:        await supabase.from('kullanicilar').update({ supabase_id: supabaseId }).eq('id', 
+profil.id)
+src\context\AuthContext.js:95:        await supabase.from('kullanicilar').insert([{
+src\lib\adminDB.js:11:    supabase.from('ilanlar').select('*',{count:'exact',head:true}).eq('durum','aktif'),
+src\lib\adminDB.js:12:    supabase.from('ilanlar').select('*',{count:'exact',head:true}).eq('onay_durumu','beklemede'),
+src\lib\adminDB.js:13:    supabase.from('ilanlar').select('*',{count:'exact',head:true}),
+src\lib\adminDB.js:14:    supabase.from('kullanicilar').select('*',{count:'exact',head:true}),
+src\lib\adminDB.js:15:    supabase.from('ilanlar').select('*',{count:'exact',head:true}).gte('created_at',buguniso),
+src\lib\adminDB.js:16:    supabase.from('kullanicilar').select('*',{count:'exact',head:true}).gte('created_at',buguniso
+),
+src\lib\adminDB.js:36:    const { count } = await supabase.from('ilanlar')
+src\lib\adminDB.js:49:  let q = supabase.from('kullanicilar').select('*').eq('silindi', false)
+src\lib\adminDB.js:56:  const { data: adminler } = await supabase.from('adminler').select('email')
+src\lib\adminDB.js:64:  const { data } = await supabase.from('kullanicilar').select('sehir').eq('silindi', false).not('
+sehir', 'is', null)
+src\lib\adminDB.js:73:  return await supabase.from('kullanicilar').update(guncelleme).eq('id', id)
+src\lib\adminDB.js:78:  const sonuc = await supabase.from('kullanicilar').update({ silindi: true }).eq('id', id)
+src\lib\adminDB.js:80:    await supabase.from('ilanlar').update({ durum: 'pasif' }).eq('kullanici_email', email)
+src\lib\adminDB.js:95:  const { data: p } = await supabase.from('paketler').select('gunluk_ilan, gunluk_mesaj').eq('kod
+', paket).single()
+src\lib\adminDB.js:99:  return await supabase.from('kullanicilar').update({
+src\lib\adminDB.js:112:    supabase.from('ilanlar').select('*').eq('kullanici_email', email).order('created_at',{ascend
+ing:false}),
+src\lib\adminDB.js:113:    supabase.from('mesajlar').select('*').or(`gonderen_email.eq.${email},alici_email.eq.${email}
+`).order('created_at',{ascending:false}).limit(50),
+src\lib\adminDB.js:114:    supabase.from('destek_talepleri').select('*').eq('kullanici_email', email).order('created_at
+',{ascending:false}),
+src\lib\adminDB.js:115:    supabase.from('sikayetler').select('*').eq('sikayet_eden_email', email).order('created_at',{
+ascending:false}),
+src\lib\adminDB.js:122:    const { data: tumSikayetler } = await supabase.from('sikayetler').select('*')
+src\lib\adminDB.js:139:  const { data } = await supabase.from('sikayetler').select('*').order('created_at',{ascending:f
+alse})
+src\lib\adminDB.js:144:  return await supabase.from('sikayetler').update({ durum }).eq('id', id)
+src\lib\adminDB.js:150:  const { data } = await supabase.from('paketler').select('*').order('sira')
+src\lib\adminDB.js:155:  return await supabase.from('paketler').update(degisiklikler).eq('id', id)
+src\lib\adminDB.js:163:  const { count } = await supabase.from('ilanlar')
+src\lib\adminDB.js:212:    const { error } = await supabase.from('adminler').upsert({ email }, { onConflict: 'email' })
+src\lib\adminDB.js:215:    const { error } = await supabase.from('adminler').delete().eq('email', email)
+src\lib\db.js:11:      .from('ilanlar_pro')
+src\lib\db.js:102:    .from('ilanlar')
+src\lib\db.js:185:    .from('ilanlar')
+src\lib\db.js:195:  return await supabase.from('ilanlar').select('*').eq('kullanici_email', kullaniciEmail).order('crea
+ted_at', { ascending: false })
+src\lib\db.js:200:  return await supabase.from('ilanlar').delete().eq('id', ilanId)
+src\lib\db.js:205:  return await supabase.from('ilanlar').update({ durum }).eq('id', ilanId)
+src\lib\db.js:217:  const { data, error } = await supabase.from('mesajlar').insert([{ ilan_id: ilanId, gonderen_email: 
+gonderenEmail, gonderen_ad: gonderenAd, gonderen_firma: gonderenFirma || null, alici_email: aliciEmail, metin, okundu: 
+false }]).select().single()
+src\lib\db.js:223:  return await supabase.from('mesajlar').select('*').eq('alici_email', kullaniciEmail).order('created
+_at', { ascending: false })
+src\lib\db.js:228:  await supabase.from('mesajlar').update({ okundu: true }).eq('id', mesajId)
+src\lib\db.js:233:  return await supabase.from('yanitlar').insert([{ mesaj_id: mesajId, gonderen_email: gonderenEmail, 
+gonderen_ad: gonderenAd, metin }]).select().single()
+src\lib\db.js:238:  return await supabase.from('yanitlar').select('*').eq('mesaj_id', mesajId).order('created_at', { as
+cending: true })
+src\lib\db.js:243:  const { count } = await supabase.from('mesajlar').select('*', { count: 'exact', head: true }).eq('g
+onderen_email', gonderenEmail).eq('ilan_id', ilanId)
+src\lib\db.js:251:  const { data: mevcut } = await supabase.from('konusmalar').select('*').eq('ilan_id', ilanId).eq('al
+ici_email', aliciEmail).eq('satici_email', saticiEmail).single()
+src\lib\db.js:253:  const { data, error } = await supabase.from('konusmalar').insert([{ ilan_id: ilanId, ilan_baslik: i
+lanBaslik, ilan_kategori: ilanKategori, alici_email: aliciEmail, alici_ad: aliciAd, satici_email: saticiEmail, satici_a
+d: saticiAd, satici_firma: saticiIfirma || null }]).select().single()
+src\lib\db.js:259:  const { data: alici } = await supabase.from('konusmalar').select('*').eq('alici_email', kullaniciEm
+ail).order('guncellendi_at', { ascending: false })
+src\lib\db.js:260:  const { data: satici } = await supabase.from('konusmalar').select('*').eq('satici_email', kullanici
+Email).order('guncellendi_at', { ascending: false })
+src\lib\db.js:269:  return await supabase.from('konusma_mesajlari').select('*').eq('konusma_id', konusmaId).order('crea
+ted_at', { ascending: true })
+src\lib\db.js:274:  const { data, error } = await supabase.from('konusma_mesajlari').insert([{ konusma_id: konusmaId, g
+onderen_email: gonderenEmail, gonderen_ad: gonderenAd, metin }]).select().single()
+src\lib\db.js:276:    await supabase.from('konusmalar').update({ son_mesaj: metin.slice(0,100), guncellendi_at: new Dat
+e().toISOString() }).eq('id', konusmaId); try { const { data: kon } = await supabase.from('konusmalar').select('*').eq(
+'id', konusmaId).single(); if (kon) { await supabase.from('konusmalar').update(gonderenEmail === kon.satici_email ? { o
+kunmamis_alici: (kon.okunmamis_alici||0)+1 } : { okunmamis_satici: (kon.okunmamis_satici||0)+1 }).eq('id', konusmaId) }
+ if (kon && typeof window !== 'undefined') { const hedef = gonderenEmail === kon.satici_email ? { email: kon.alici_emai
+l, ad: kon.alici_ad } : { email: kon.satici_email, ad: kon.satici_ad }; if (hedef.email && hedef.email.includes('@')) {
+ fetch('/api/mesaj-mail', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ali
+ciEmail: hedef.email, aliciAd: hedef.ad, gonderenAd, ilanBaslik: kon.ilan_baslik, mesajMetni: metin }) }).catch(() => {
+}) } } } catch (e) {}
+src\lib\db.js:284:  await supabase.from('konusmalar').update(guncelle).eq('id', konusmaId)
+src\lib\db.js:285:  await supabase.from('konusma_mesajlari').update({ okundu: true }).eq('konusma_id', konusmaId).neq('
+gonderen_email', kullaniciEmail)
+src\lib\destekDB.js:20:  const { data } = await supabase.from('destek_talepleri')
+src\lib\destekDB.js:29:  const { data } = await supabase.from('destek_talepleri')
+src\lib\destekDB.js:36:  return await supabase.from('destek_talepleri').update(degisiklikler).eq('id', id)
+src\lib\destekDB.js:41:  return await supabase.from('destek_talepleri').update({
+src\lib\destekDB.js:50:  const { data } = await supabase.from('kullanicilar')
+src\lib\destekDB.js:59:  return await supabase.from('kullanicilar')
+src\lib\kategoriDB.js:41:      .from('kategoriler')
+src\lib\kategoriDB.js:54:          .from('kategoriler')
+src\lib\kategoriDB.js:76:      .from('kategoriler')
+src\lib\kategoriDB.js:145:      .from('kategoriler')
+src\lib\kategoriDB.js:161:  return await supabase.from('kategoriler').insert([{
+src\lib\kategoriDB.js:175:  return await supabase.from('kategoriler').update(degisiklikler).eq('id', id)
+src\lib\kategoriDB.js:184:      .from('kategoriler')
+src\lib\kategoriDB.js:199:    return await supabase.from('kategoriler').update({ aktif: false }).in('id', Array.from(id
+Set))
+src\lib\kategoriDB.js:202:  return await supabase.from('kategoriler').update({ aktif: true }).eq('id', id)
+src\lib\kategoriDB.js:208:  return await supabase.from('kategoriler').delete().eq('id', id)
+src\lib\kategoriDB.js:215:    .from('adminler')
+src\lib\limitDB.js:9:    .from('kullanicilar')
+src\lib\limitDB.js:18:    .from('paketler')
+src\lib\limitDB.js:38:    .from('ilanlar')
+src\lib\limitDB.js:49:    .from('konusma_mesajlari')
+src\lib\limitDB.js:60:    .from('telefon_goruntulemeler')
+src\lib\limitDB.js:128:      .from('telefon_goruntulemeler')
+src\lib\limitDB.js:147:    const { error: insErr } = await supabase.from('telefon_goruntulemeler').insert({
+src\lib\limitDB.js:171:      await supabase.from('telefon_goruntulemeler')
+src\pages\api\cron\pro-kontrol.js:26:      .from('kullanicilar')
+src\pages\api\cron\pro-kontrol.js:35:      .from('paketler').select('gunluk_ilan, gunluk_mesaj').eq('kod', 'ucretsiz').
+single()
+src\pages\api\cron\pro-kontrol.js:47:        await supabase.from('kullanicilar').update({
+src\pages\api\pro\callback.js:39:      .from('odeme_istekleri').select('*').eq('token', token).single()
+src\pages\api\pro\callback.js:51:      .from('paketler').select('*').eq('kod', paketKod).single()
+src\pages\api\pro\callback.js:59:    await supabase.from('kullanicilar').update({
+src\pages\api\pro\callback.js:66:    await supabase.from('odeme_istekleri').update({ durum: 'basarili' }).eq('token', t
+oken)
+src\pages\api\pro\callback.js:71:        .from('kullanicilar').select('ad, soyad, email').eq('id', kullaniciId).single(
+)
+src\pages\api\pro\callback.js:80:      await supabase.from('odemeler').insert({
+src\pages\api\pro\checkout.js:21:      .from('kullanicilar').select('id, email, ad, telefon').eq('id', kullaniciId).sin
+gle()
+src\pages\api\pro\checkout.js:26:      .from('paketler').select('*').eq('kod', paketKod).eq('aktif', true).single()
+src\pages\api\pro\checkout.js:97:      const { error: kayitErr } = await supabase.from('odeme_istekleri').insert({
+src\pages\api\bildirim-gonder.js:37:      .from('kullanicilar')
+src\pages\api\bildirim-mail.js:26:      .from('ilanlar')
+src\pages\api\bildirim-mail.js:41:        .from('kullanicilar')
+src\pages\api\ilan-suresi-kontrol.js:27:      .from('ilanlar')
+src\pages\api\ilan-suresi-kontrol.js:46:        .from('ilanlar')
+src\pages\api\ilan-uzat.js:28:      .from('ilanlar')
+src\pages\api\ilan-uzat.js:48:        .from('ilanlar')
+src\pages\api\ilan-uzat.js:57:        .from('ilanlar')
+src\pages\api\misafir-kayit.js:27:      .from('kullanicilar')
+src\pages\api\misafir-kayit.js:82:        .from('kullanicilar')
+src\pages\api\misafir-kayit.js:110:      .from('ilanlar')
+src\pages\api\telefon-goster.js:22:      .from('telefon_goruntulemeler')
+src\pages\api\telefon-goster.js:33:      .from('ilanlar')
+src\pages\api\telefon-goster.js:40:      .from('kullanicilar')
+src\pages\api\telefon-goster.js:46:      .from('paketler')
+src\pages\api\telefon-goster.js:53:      .from('telefon_goruntulemeler')
+src\pages\ilan\[id].js:59:  const { data } = await supabase.from('ilanlar').select('*').eq('id', id).single()
+src\pages\ilan\[id].js:83:      const { data } = await supabase.from('ilanlar').select('*').eq('id', id).single()
+src\pages\kategori\[slug]\[sehir].js:77:      .from('ilanlar_pro')
+src\pages\2index.js:70:    const interval = setInterval(() => {
+src\pages\2index.js:139:        const { count: ilanCount } = await supabase.from('ilanlar').select('*', { count: 'exact
+', head: true }).eq('durum', 'aktif')
+src\pages\2index.js:140:        const { count: kullaniciCount } = await supabase.from('kullanicilar').select('*', { cou
+nt: 'exact', head: true })
+src\pages\admin.js:124:      supabase.from('ilanlar').select('*').eq('onay_durumu','beklemede').order('created_at',{asc
+ending:false}),
+src\pages\admin.js:125:      supabase.from('ilanlar').select('*').not('bekleyen_degisiklik','is',null).order('created_a
+t',{ascending:false}),
+src\pages\admin.js:136:      await supabase.from('ilanlar').update({ ...ilan.bekleyen_degisiklik, bekleyen_degisiklik: 
+null }).eq('id', ilan.id)
+src\pages\admin.js:142:    await supabase.from('ilanlar').update({onay_durumu:'onaylandi',durum:'aktif'}).eq('id',ilan.
+id)
+src\pages\admin.js:149:      await supabase.from('ilanlar').update({ bekleyen_degisiklik: null }).eq('id', ilan.id)
+src\pages\admin.js:155:    await supabase.from('ilanlar').update({onay_durumu:'reddedildi',durum:'pasif'}).eq('id',ilan
+.id)
+src\pages\admin.js:199:    const { data } = await supabase.from('ilanlar').select('*').order('created_at',{ascending:fa
+lse}).limit(200)
+src\pages\admin.js:203:  async function durdur(id) { await supabase.from('ilanlar').update({durum:'pasif'}).eq('id',id)
+; yukle() }
+src\pages\admin.js:204:  async function yayinla(id) { await supabase.from('ilanlar').update({durum:'aktif',onay_durumu:
+'onaylandi'}).eq('id',id); yukle() }
+src\pages\admin.js:205:  async function sil(id) { if(!confirm('Kalici silinecek. Emin misiniz?'))return; await supabase
+.from('ilanlar').delete().eq('id',id); yukle() }
+src\pages\admin.js:507:    const { error } = await supabase.from('paketler').update({
+src\pages\giris.js:49:        const { data: kullanici } = await supabase.from('kullanicilar').select('*').eq('email', e
+mailTemiz).single()
+src\pages\index.js:41:  const { user } = useAuth(); const [anaOkunmamis, setAnaOkunmamis] = useState(0); const [heroYaz
+i, setHeroYazi] = useState(''); useEffect(() => { const kel = ['İstanbul\'da kiralık ev','İkinci el araba','Kelepir ars
+a','iPhone 17 Pro Max','Satılık daire','LGS için özel öğretmen','İkinci el beyaz eşya','Temizlik hizmeti']; let ki = 0,
+ h = 0, sil = false, t; function adim() { const k = kel[ki]; if (!sil) { h++; setHeroYazi(k.slice(0, h)); if (h === k.l
+ength) { sil = true; t = setTimeout(adim, 1400); return; } } else { h--; setHeroYazi(k.slice(0, h)); if (h === 0) { sil
+ = false; ki = (ki + 1) % kel.length; } } t = setTimeout(adim, sil ? 45 : 95); } adim(); return () => clearTimeout(t); 
+}, []); useEffect(() => { let aktif = true; async function say() { if (!user?.email) { setAnaOkunmamis(0); return; } tr
+y { const { supabase } = await import('../lib/supabase'); if (!supabase) return; const { data: a } = await supabase.fro
+m('konusmalar').select('okunmamis_alici').eq('alici_email', user.email); const { data: s } = await supabase.from('konus
+malar').select('okunmamis_satici').eq('satici_email', user.email); const t = (a||[]).reduce((x,k)=>x+(k.okunmamis_alici
+||0),0) + (s||[]).reduce((x,k)=>x+(k.okunmamis_satici||0),0); if (aktif) setAnaOkunmamis(t); } catch (e) {} } say(); co
+nst z = setInterval(say, 60000); return () => { aktif = false; clearInterval(z); }; }, [user]);
+src\pages\index.js:131:    const interval = setInterval(() => {
+src\pages\index.js:315:        const { count: ilanCount } = await supabase.from('ilanlar').select('*', { count: 'exact'
+, head: true }).eq('durum', 'aktif')
+src\pages\index.js:316:        const { count: kullaniciCount } = await supabase.from('kullanicilar').select('*', { coun
+t: 'exact', head: true })
+src\pages\sitemap.xml.js:35:        .from('kategoriler')
+src\pages\sitemap.xml.js:55:        .from('ilanlar_pro')
+src\pages\sitemap.xml.js:81:        .from('ilanlar_pro')
+src\pages\sitemap.xml.js:108:  res.setHeader('Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=86400')
+
+

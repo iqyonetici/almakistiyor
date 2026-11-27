@@ -3,8 +3,8 @@ import { useAuth } from '../context/AuthContext'
 import Head from 'next/head'
 import { useRouter } from 'next/router'
 import { supabase } from '../lib/supabase'
-import { adminMi, tumKategorileriGetir, kategoriEkle, kategoriGuncelle, kategoriSil } from '../lib/kategoriDB'
-import { dashboardStats, son7GunIlan, kullanicilariGetir, kullaniciEngelle, kullaniciPaketDegistir, sikayetleriGetir, sikayetDurumGuncelle, paketleriGetir, adminDestekTalepleri, adminDestekYanitla, adminDestekDurum } from '../lib/adminDB'
+import { adminMi, tumKategorileriGetir, kategoriEkle, kategoriGuncelle, kategoriSil, kategoriAktiflikDegistir, kategoriOnbelleginiTemizle } from '../lib/kategoriDB'
+import { dashboardStats, son7GunIlan, kullanicilariGetir, kullaniciSehirleriGetir, kullaniciEngelle, kullaniciSil, kullaniciPaketDegistir, kullaniciDetay, kullaniciSifreSifirla, sikayetleriGetir, sikayetDurumGuncelle, paketleriGetir, adminDestekTalepleri, adminDestekYanitla, adminDestekDurum, adminRolAta } from '../lib/adminDB'
 import styles from './admin.module.css'
 
 const SEKMELER = [
@@ -12,7 +12,6 @@ const SEKMELER = [
   { id: 'onaylar', label: 'ilan Onaylari' },
   { id: 'ilanlar', label: 'Tum ilanlar' },
   { id: 'kullanicilar', label: 'Kullanicilar' },
-  { id: 'sikayetler', label: 'Sikayetler' },
   { id: 'destek', label: 'Destek Talepleri' },
   { id: 'paketler', label: 'Pro Uyelikler' },
   { id: 'kategoriler', label: 'Kategoriler' },
@@ -59,7 +58,6 @@ export default function AdminPanel() {
           {sekme === 'onaylar' && <Onaylar />}
           {sekme === 'ilanlar' && <TumIlanlar />}
           {sekme === 'kullanicilar' && <Kullanicilar />}
-          {sekme === 'sikayetler' && <Sikayetler />}
           {sekme === 'destek' && <DestekTalepleri />}
           {sekme === 'paketler' && <Paketler />}
           {sekme === 'kategoriler' && <Kategoriler />}
@@ -121,12 +119,43 @@ function Onaylar() {
   const [yukleniyor, setYukleniyor] = useState(true)
   async function yukle() {
     setYukleniyor(true)
-    const { data } = await supabase.from('ilanlar').select('*').eq('onay_durumu','beklemede').order('created_at',{ascending:false})
-    setIlanlar(data || []); setYukleniyor(false)
+    // Hem yeni (onay_durumu='beklemede') hem düzenleme (bekleyen_degisiklik dolu) talepleri tek listede toplanır.
+    const [yeniR, duzenlemeR] = await Promise.all([
+      supabase.from('ilanlar').select('*').eq('onay_durumu','beklemede').order('created_at',{ascending:false}),
+      supabase.from('ilanlar').select('*').not('bekleyen_degisiklik','is',null).order('created_at',{ascending:false}),
+    ])
+    const yeni = (yeniR.data || []).map(i => ({ ...i, _tip: 'yeni' }))
+    const duzenleme = (duzenlemeR.data || []).map(i => ({ ...i, _tip: 'duzenleme' }))
+    setIlanlar([...duzenleme, ...yeni])
+    setYukleniyor(false)
   }
   useEffect(() => { yukle() }, [])
-  async function onayla(id) { await supabase.from('ilanlar').update({onay_durumu:'onaylandi',durum:'aktif'}).eq('id',id); fetch('/api/bildirim-mail',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ilanId:id,tip:'onaylandi'})}).catch(()=>{}); yukle() }
-  async function reddet(id) { await supabase.from('ilanlar').update({onay_durumu:'reddedildi',durum:'pasif'}).eq('id',id); fetch('/api/bildirim-mail',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ilanId:id,tip:'reddedildi'})}).catch(()=>{}); yukle() }
+  async function onayla(ilan) {
+    if (ilan._tip === 'duzenleme') {
+      // Bekleyen değişiklikleri asıl sütunlara yaz, kolonu temizle. durum/onay_durumu'na dokunulmaz.
+      await supabase.from('ilanlar').update({ ...ilan.bekleyen_degisiklik, bekleyen_degisiklik: null }).eq('id', ilan.id)
+      fetch('/api/bildirim-gonder',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:ilan.kullanici_email,baslik:'Düzenleme talebiniz onaylandı ✅',govde:'İlanınızdaki değişiklikler yayına alındı.',tur:'duzenleme'})}).catch(()=>{})
+      fetch('/api/bildirim-mail',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ilanId:ilan.id,tip:'onaylandi'})}).catch(()=>{})
+      yukle()
+      return
+    }
+    await supabase.from('ilanlar').update({onay_durumu:'onaylandi',durum:'aktif'}).eq('id',ilan.id)
+    fetch('/api/bildirim-mail',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ilanId:ilan.id,tip:'onaylandi'})}).catch(()=>{})
+    yukle()
+  }
+  async function reddet(ilan) {
+    if (ilan._tip === 'duzenleme') {
+      // Düzenleme reddi: sadece bekleyen_degisiklik temizlenir, ilanın mevcut (eski) hali aynen kalır.
+      await supabase.from('ilanlar').update({ bekleyen_degisiklik: null }).eq('id', ilan.id)
+      fetch('/api/bildirim-gonder',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:ilan.kullanici_email,baslik:'Düzenleme talebiniz onaylanmadı',govde:'İlanınız eski haliyle yayında kalmaya devam ediyor.',tur:'duzenleme'})}).catch(()=>{})
+      fetch('/api/bildirim-mail',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ilanId:ilan.id,tip:'reddedildi'})}).catch(()=>{})
+      yukle()
+      return
+    }
+    await supabase.from('ilanlar').update({onay_durumu:'reddedildi',durum:'pasif'}).eq('id',ilan.id)
+    fetch('/api/bildirim-mail',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ilanId:ilan.id,tip:'reddedildi'})}).catch(()=>{})
+    yukle()
+  }
   return (
     <div>
       <h1 className={styles.baslik}>ilan Onaylari {ilanlar.length>0 && <span className={styles.rozet}>{ilanlar.length}</span>}</h1>
@@ -135,14 +164,24 @@ function Onaylar() {
         ilanlar.map(ilan => (
           <div key={ilan.id} className={styles.ilanKart}>
             <div className={styles.ilanBilgi}>
-              <div className={styles.ilanBaslik}>{ilan.kategori} {ilan.alt_kategori?`> ${ilan.alt_kategori}`:''} {ilan.emlak_tip?`> ${ilan.emlak_tip}`:''}</div>
+              <div className={styles.ilanBaslik}>
+                {ilan._tip === 'duzenleme' && <span className={styles.durumBekle} style={{marginRight:8}}>🔄 Düzenleme</span>}
+                {ilan.kategori} {ilan.alt_kategori?`> ${ilan.alt_kategori}`:''} {ilan.emlak_tip?`> ${ilan.emlak_tip}`:''}
+              </div>
               <div className={styles.ilanDetay}>{ilan.kullanici_ad} {ilan.kullanici_soyad} - {ilan.sehir} {ilan.ilce||''} {ilan.fiyat_min?`- ${Number(ilan.fiyat_min).toLocaleString('tr-TR')}-${Number(ilan.fiyat_max).toLocaleString('tr-TR')} TL`:''}</div>
               {ilan.aciklama && <div className={styles.ilanAciklama}>{ilan.aciklama}</div>}
+              {ilan._tip === 'duzenleme' && ilan.bekleyen_degisiklik && (
+                <div className={styles.ilanAciklama} style={{marginTop:6,fontSize:12.5,color:'#92400E',background:'#FFFBEB',border:'1px solid #FDE68A',borderRadius:6,padding:'8px 10px'}}>
+                  <strong>Yeni teklif edilen veriler:</strong> {ilan.bekleyen_degisiklik.sehir||'-'} {ilan.bekleyen_degisiklik.ilce||''}
+                  {ilan.bekleyen_degisiklik.fiyat_min ? ` · ${Number(ilan.bekleyen_degisiklik.fiyat_min).toLocaleString('tr-TR')}-${Number(ilan.bekleyen_degisiklik.fiyat_max).toLocaleString('tr-TR')} TL` : ''}
+                  {ilan.bekleyen_degisiklik.aciklama ? ` · "${ilan.bekleyen_degisiklik.aciklama}"` : ''}
+                </div>
+              )}
               <div className={styles.ilanTarih}>{new Date(ilan.created_at).toLocaleString('tr-TR')}</div>
             </div>
             <div className={styles.ilanAksiyon}>
-              <button className={styles.btnOnay} onClick={() => onayla(ilan.id)}>Onayla</button>
-              <button className={styles.btnRed} onClick={() => reddet(ilan.id)}>Reddet</button>
+              <button className={styles.btnOnay} onClick={() => onayla(ilan)}>Onayla</button>
+              <button className={styles.btnRed} onClick={() => reddet(ilan)}>Reddet</button>
             </div>
           </div>
         ))
@@ -197,11 +236,51 @@ function Kullanicilar() {
   const [arama, setArama] = useState('')
   const [yukleniyor, setYukleniyor] = useState(true)
   const [paketler, setPaketler] = useState([])
-  async function yukle() { setYukleniyor(true); setListe(await kullanicilariGetir(arama)); setYukleniyor(false) }
-  useEffect(() => { yukle(); paketleriGetir().then(setPaketler) }, [])
+  const [engelModal, setEngelModal] = useState(null)
+  const [engelNot, setEngelNot] = useState('')
+  const [detayKullanici, setDetayKullanici] = useState(null)
+  const [sehirler, setSehirler] = useState([])
+  const [filtreSehir, setFiltreSehir] = useState('')
+  const [filtrePaket, setFiltrePaket] = useState('')
+  const [siralama, setSiralama] = useState('yeni')
   const [periyotlar, setPeriyotlar] = useState({}) // { kullaniciId: 'aylik' | 'yillik' }
-  async function engelleDegistir(k) { await kullaniciEngelle(k.id, !k.engelli); yukle() }
+  async function yukle() {
+    setYukleniyor(true)
+    setListe(await kullanicilariGetir(arama, { sehir: filtreSehir, paket: filtrePaket, siralama }))
+    setYukleniyor(false)
+  }
+  useEffect(() => { yukle(); paketleriGetir().then(setPaketler); kullaniciSehirleriGetir().then(setSehirler) }, [])
+  useEffect(() => { yukle() }, [filtreSehir, filtrePaket, siralama])
+  async function engelKaldir(k) { await kullaniciEngelle(k.id, false); yukle() }
+  async function engelOnayla() {
+    if (!engelModal) return
+    await kullaniciEngelle(engelModal.id, true, engelNot.trim())
+    setEngelModal(null); setEngelNot(''); yukle()
+  }
   async function paketYap(k, paket) { await kullaniciPaketDegistir(k.id, paket, periyotlar[k.id] || 'aylik'); yukle() }
+  async function rolYap(k, deger) {
+    if (deger === 'admin') {
+      if (!confirm(k.ad + ' ' + k.soyad + ' kullanicisina ADMIN yetkisi verilsin mi?')) return
+      const { error } = await adminRolAta(k.email, true)
+      if (error) { alert('Hata: ' + error); return }
+    } else {
+      if (!confirm(k.ad + ' ' + k.soyad + ' kullanicisinin admin yetkisi kaldirilsin mi?')) return
+      const { error } = await adminRolAta(k.email, false)
+      if (error) { alert('Hata: ' + error); return }
+    }
+    yukle()
+  }
+  async function sil(k) {
+    if (!confirm(`"${k.ad} ${k.soyad}" kalici olarak silinecek (soft-delete), ilanlari pasife alinacak. Emin misiniz?`)) return
+    await kullaniciSil(k.id, k.email); yukle()
+  }
+  async function sifreSifirla(k) {
+    if (!k.supabase_id) { alert('Bu kullanicinin Auth hesabi yok, sifre sifirlama linki gonderilemez.'); return }
+    if (!confirm(`"${k.email}" adresine sifre sifirlama linki gonderilsin mi?`)) return
+    const { error } = await kullaniciSifreSifirla(k.email)
+    if (error) alert('Hata: ' + error)
+    else alert('Sifre sifirlama linki gonderildi: ' + k.email)
+  }
   return (
     <div>
       <h1 className={styles.baslik}>Kullanicilar</h1>
@@ -209,17 +288,38 @@ function Kullanicilar() {
         <input className={styles.arama} style={{marginBottom:0}} placeholder="isim veya email ara..." value={arama} onChange={e=>setArama(e.target.value)} onKeyDown={e=>e.key==='Enter'&&yukle()} />
         <button className={styles.btnOnay} onClick={yukle}>Ara</button>
       </div>
+      <div style={{display:'flex',gap:8,marginBottom:16,flexWrap:'wrap'}}>
+        <select className={styles.miniSelect} value={filtreSehir} onChange={e=>setFiltreSehir(e.target.value)}>
+          <option value="">Tum sehirler</option>
+          {sehirler.map(s => <option key={s} value={s}>{s}</option>)}
+        </select>
+        <select className={styles.miniSelect} value={filtrePaket} onChange={e=>setFiltrePaket(e.target.value)}>
+          <option value="">Tum paketler</option>
+          {paketler.map(p => <option key={p.kod} value={p.kod}>{p.ad}</option>)}
+        </select>
+        <select className={styles.miniSelect} value={siralama} onChange={e=>setSiralama(e.target.value)}>
+          <option value="yeni">Kayit tarihi: En yeni</option>
+          <option value="eski">Kayit tarihi: En eski</option>
+        </select>
+      </div>
       {yukleniyor ? <div className={styles.yukleniyor}>Yukleniyor...</div> :
         liste.map(k => (
           <div key={k.id} className={styles.ilanKart}>
             <div className={styles.ilanBilgi}>
               <div className={styles.ilanBaslik}>
-                {k.ad} {k.soyad}
+                <span style={{cursor:'pointer',textDecoration:'underline',textDecorationStyle:'dotted'}} onClick={()=>setDetayKullanici(k)}>
+                  {k.ad} {k.soyad}
+                </span>
                 {k.paket && k.paket!=='ucretsiz' && <span className={styles.proRozet}>PRO {k.paket}</span>}
                 {k.engelli && <span className={styles.durumPasif} style={{marginLeft:6,padding:'2px 8px',borderRadius:6,fontSize:11}}>Engelli</span>}
               </div>
               <div className={styles.ilanDetay}>{k.email} - {k.telefon||'-'} - {k.sehir||'-'}</div>
               <div className={styles.ilanTarih}>{k.gunluk_ilan_hakki||3} ilan/gun - {k.gunluk_mesaj_hakki||1} mesaj/gun - Uyelik: {new Date(k.created_at).toLocaleDateString('tr-TR')}</div>
+              {k.engelli && k.engel_notu && (
+                <div style={{marginTop:6,padding:'6px 10px',background:'#FFF3E0',borderRadius:6,fontSize:12,color:'#8a5a00'}}>
+                  <strong>Engel notu:</strong> {k.engel_notu}
+                </div>
+              )}
             </div>
             <div className={styles.ilanAksiyon}>
               <select className={styles.miniSelect} value={periyotlar[k.id] || 'aylik'}
@@ -236,13 +336,123 @@ function Kullanicilar() {
                   <option value="ucretsiz">Yukleniyor...</option>
                 )}
               </select>
-              <button className={k.engelli?styles.btnOnay:styles.btnSil} onClick={()=>engelleDegistir(k)}>
-                {k.engelli?'Ac':'Engelle'}
+              {k.engelli ? (
+                <button className={styles.btnOnay} onClick={()=>engelKaldir(k)}>Ac</button>
+              ) : (
+                <button className={styles.btnSil} onClick={()=>{setEngelModal(k); setEngelNot('')}}>Engelle</button>
+              )}
+              <button
+                className={styles.miniBtn}
+                style={k.isAdmin ? {background:'#7C3AED',color:'white',borderColor:'#7C3AED'} : {background:'#EDE9FE',color:'#7C3AED',borderColor:'#DDD6FE'}}
+                onClick={()=>rolYap(k, k.isAdmin ? 'kaldir' : 'admin')}
+                title={k.isAdmin ? 'Admin yetkisini kaldir' : 'Admin yap'}>
+                {k.isAdmin ? '👑 Admin' : '👑 Admin Yap'}
               </button>
+              <button
+                className={styles.miniBtn}
+                style={!k.supabase_id ? {opacity:0.4,cursor:'not-allowed'} : {}}
+                disabled={!k.supabase_id}
+                title={!k.supabase_id ? 'Auth hesabi yok' : 'Sifre sifirlama linki gonder'}
+                onClick={()=>sifreSifirla(k)}>
+                Sifre Sifirla
+              </button>
+              <button className={styles.btnSil} onClick={()=>sil(k)}>Sil</button>
             </div>
           </div>
         ))
       }
+      {engelModal && (
+        <div className={styles.modalArka} onClick={e=>e.target===e.currentTarget&&setEngelModal(null)}>
+          <div className={styles.modal}>
+            <h3>{engelModal.ad} {engelModal.soyad} - Engelle</h3>
+            <label>Sebep / not (opsiyonel)</label>
+            <textarea
+              value={engelNot}
+              onChange={e=>setEngelNot(e.target.value)}
+              placeholder="Orn: Spam ilan, uygunsuz mesaj..."
+              rows={3}
+              style={{width:'100%',padding:'8px 12px',borderRadius:8,border:'1.5px solid #e2e8f0',fontSize:13,fontFamily:'inherit',resize:'vertical',marginTop:4}}
+            />
+            <div className={styles.modalBtnler}>
+              <button className={styles.btnIptal} onClick={()=>setEngelModal(null)}>iptal</button>
+              <button className={styles.btnEkle} onClick={engelOnayla}>Engelle</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {detayKullanici && <KullaniciDetayModal kullanici={detayKullanici} onKapat={()=>setDetayKullanici(null)} />}
+    </div>
+  )
+}
+
+function KullaniciDetayModal({ kullanici, onKapat }) {
+  const [detay, setDetay] = useState(null)
+  const [yukleniyor, setYukleniyor] = useState(true)
+  useEffect(() => {
+    setYukleniyor(true)
+    kullaniciDetay(kullanici.email).then(d => { setDetay(d); setYukleniyor(false) })
+  }, [kullanici.email])
+
+  const bolumBasligi = { fontSize: 13, fontWeight: 700, color: '#0D7A6B', marginTop: 18, marginBottom: 8, textTransform: 'uppercase', letterSpacing: 0.3 }
+  const satirKutu = { padding: '8px 12px', background: '#f7f9fa', borderRadius: 8, fontSize: 13, marginBottom: 6 }
+  const bosMetin = { fontSize: 13, color: '#8a95a3', fontStyle: 'italic' }
+
+  return (
+    <div className={styles.modalArka} onClick={e=>e.target===e.currentTarget&&onKapat()}>
+      <div className={styles.modal} style={{maxWidth:560,maxHeight:'80vh',overflowY:'auto'}}>
+        <h3>{kullanici.ad} {kullanici.soyad}</h3>
+        <div style={{fontSize:12,color:'#8a95a3',marginTop:-6,marginBottom:8}}>{kullanici.email}</div>
+
+        {yukleniyor ? <div className={styles.yukleniyor}>Yukleniyor...</div> : detay && (
+          <>
+            <div style={bolumBasligi}>ilanlari ({detay.ilanlar.length})</div>
+            {detay.ilanlar.length === 0 ? <div style={bosMetin}>ilan yok</div> :
+              detay.ilanlar.map(i => (
+                <div key={i.id} style={satirKutu}>
+                  {i.kategori} {i.alt_kategori ? `> ${i.alt_kategori}` : ''} — {i.sehir || '-'}
+                  <span style={{marginLeft:8,color: i.durum==='aktif' ? '#0D7A6B' : '#e53e3e'}}>{i.durum}</span>
+                  <div style={{color:'#8a95a3',marginTop:2}}>{new Date(i.created_at).toLocaleDateString('tr-TR')}</div>
+                </div>
+              ))
+            }
+
+            <div style={bolumBasligi}>Mesajlari ({detay.mesajlar.length})</div>
+            {detay.mesajlar.length === 0 ? <div style={bosMetin}>Mesaj yok</div> :
+              detay.mesajlar.map(m => (
+                <div key={m.id} style={satirKutu}>
+                  <strong>{m.gonderen_email === kullanici.email ? 'Gonderdi' : 'Aldi'}:</strong> {m.metin}
+                  <div style={{color:'#8a95a3',marginTop:2}}>{new Date(m.created_at).toLocaleString('tr-TR')}</div>
+                </div>
+              ))
+            }
+
+            <div style={bolumBasligi}>Yaptigi Sikayetler ({detay.sikayetlerYapilan.length})</div>
+            {detay.sikayetlerYapilan.length === 0 ? <div style={bosMetin}>Yok</div> :
+              detay.sikayetlerYapilan.map(s => (
+                <div key={s.id} style={satirKutu}>Sebep: {s.sebep} — {s.durum}</div>
+              ))
+            }
+
+            <div style={bolumBasligi}>ilanlari Hakkindaki Sikayetler ({detay.sikayetlerAlinan.length})</div>
+            {detay.sikayetlerAlinan.length === 0 ? <div style={bosMetin}>Yok</div> :
+              detay.sikayetlerAlinan.map(s => (
+                <div key={s.id} style={satirKutu}>Sebep: {s.sebep} — {s.sikayet_eden_email} — {s.durum}</div>
+              ))
+            }
+
+            <div style={bolumBasligi}>Destek Talepleri ({detay.destek.length})</div>
+            {detay.destek.length === 0 ? <div style={bosMetin}>Yok</div> :
+              detay.destek.map(d => (
+                <div key={d.id} style={satirKutu}>{d.konu} — {d.durum}</div>
+              ))
+            }
+          </>
+        )}
+
+        <div className={styles.modalBtnler}>
+          <button className={styles.btnIptal} onClick={onKapat}>Kapat</button>
+        </div>
+      </div>
     </div>
   )
 }
@@ -416,7 +626,7 @@ function Kategoriler() {
     await kategoriEkle({ parentId: ekleModal.parentId, label: yLabel, slug: ySlug, icon: yIcon, seviye: ekleModal.seviye, sira: 99, filtreTip: yFiltreTip||null, filtreDeger: yFiltreDeger||null })
     setEkleModal(null); setYLabel(''); setYSlug(''); setYIcon(''); setYFiltreTip(''); setYFiltreDeger(''); yukle()
   }
-  async function aktiflik(kat) { await kategoriGuncelle(kat.id, {aktif:!kat.aktif}); yukle() }
+  async function aktiflik(kat) { await kategoriAktiflikDegistir(kat.id, !kat.aktif); kategoriOnbelleginiTemizle(); yukle() }
   async function sil(kat) { if(!confirm(`"${kat.label}" ve alt kategorileri silinecek. Emin misiniz?`))return; await kategoriSil(kat.id); yukle() }
 
   function KatSatir({ kat, derinlik }) {

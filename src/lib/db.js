@@ -27,9 +27,14 @@ export async function ilanListele({ kategori, altKategori, anaKatSlug, sehir, il
   // sehir='' (Tüm Türkiye/Fark etmez) olarak işaretlenmiş ilanlar, hangi şehir
   // aranırsa aransın sonuçlara dahil olsun (özellikle şehir×kategori SSR sayfaları için).
   // PostgREST .or() ile boş string güvenilir çalışmadığı için JS tarafında eleniyor.
-  function sehirSuz(liste) {
+function sehirSuz(liste) {
     if (!sehir) return liste
-    return (liste || []).filter(d => d.sehir === sehir || !d.sehir || d.sehir === '')
+    return (liste || []).filter(d => {
+      if (d.sehir === sehir) return true
+      if (!d.sehir || d.sehir === '') return true
+      if (Array.isArray(d.konumlar) && d.konumlar.some(k => k?.sehir === sehir)) return true
+      return false
+    })
   }
 
   // ── Özel kolon filtreleri (emlak_tip / marka) — tek sorgu yeterli ───────

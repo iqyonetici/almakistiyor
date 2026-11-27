@@ -32,6 +32,16 @@ function agacYap(duzListe) {
 
 // Aktif kategorilerin DÜZ listesini DB'den çek — sayfaları PARALEL ister
 async function aktifKategorileriCek() {
+  // Once Vercel CDN onbellekli API'den al (Supabase'e 6 saatte bir gider)
+  try {
+    const taban = typeof window !== 'undefined' ? '' : (process.env.NEXT_PUBLIC_SITE_URL || 'https://almakistiyor.com')
+    const r = await fetch(taban + '/api/kategoriler')
+    if (r.ok) {
+      const liste = await r.json()
+      if (Array.isArray(liste) && liste.length) return liste
+    }
+  } catch (e) { /* API calismadi - asagida dogrudan DB'den cekilir */ }
+
   const boyut = 1000
 
   // 1) Toplam aktif kayıt sayısını öğren (tek, hafif sorgu — satır döndürmez)
@@ -173,6 +183,33 @@ export async function kategoriEkle({ parentId, label, slug, icon, seviye, sira, 
 export async function kategoriGuncelle(id, degisiklikler) {
   if (!supabase) return { error: 'Supabase yok' }
   return await supabase.from('kategoriler').update(degisiklikler).eq('id', id)
+}
+
+// Kategori aktif/pasif durumunu degistir - KAPATMA tum alt agaca yayilir, ACMA sadece tiklanana uygulanir
+export async function kategoriAktiflikDegistir(id, yeniAktif) {
+  if (!supabase) return { error: 'Supabase yok' }
+
+  if (!yeniAktif) {
+    const { data: tumu, error: hata } = await supabase
+      .from('kategoriler')
+      .select('id, parent_id')
+    if (hata) return { error: hata }
+
+    const idSet = new Set([id])
+    let degisti = true
+    while (degisti) {
+      degisti = false
+      for (const k of tumu) {
+        if (k.parent_id && idSet.has(k.parent_id) && !idSet.has(k.id)) {
+          idSet.add(k.id)
+          degisti = true
+        }
+      }
+    }
+    return await supabase.from('kategoriler').update({ aktif: false }).in('id', Array.from(idSet))
+  }
+
+  return await supabase.from('kategoriler').update({ aktif: true }).eq('id', id)
 }
 
 // Kategori sil (altları da CASCADE ile silinir)

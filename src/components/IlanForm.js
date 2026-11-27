@@ -3,6 +3,7 @@ import { sehirler, getIlceler } from '../data/sehirler'
 import { KATEGORILER } from '../data/kategoriler'
 import { VASITA_TREE, getModeller, getVersiyonlar } from '../data/vasita'
 import styles from './IlanForm.module.css'
+import saçmaMetinKontrol from '../lib/kaliteKontrol';
 
 // Bu ana kategorilerde fiziksel ürün/hizmet her şehirden temin edilebilir/yapılabilir
 // (kargo, transfer, uzaktan vb.) — bu yüzden konum adımında "Fark etmez" varsayılan gelir.
@@ -209,8 +210,7 @@ function validate(step, data, giris) {
         data.email && data.email.includes('@') && data.email.includes('.') &&
         data.telefon && data.telefon.replace(/[^0-9]/g,'').length >= 10 &&
         data.sifre && data.sifre.length >= 6 &&
-        data.sifre === data.sifre2 &&
-        data.kodDogrulandi
+        data.sifre === data.sifre2
       )
     }
     default: return true
@@ -250,20 +250,49 @@ function aciklamaKufurVarMi(deger) {
 
 function aciklamaTelefonVarMi(deger) {
   const metin = deger || ''
-  // Telefon benzeri grupları yakala: opsiyonel (+90 veya 0) öneki ardından 3-3-2-2 hane,
-  // ayraçlı (boşluk/tire/nokta) ya da bitişik olabilir. Örn: "0532 123 45 67", "05321234567",
-  // "+90 532 123 45 67", "0532-123-4567", ya da öneksiz düz "5321234567".
-  const grupluRegex = /(\+90[\s.-]?|0)?\d{3}[\s.-]?\d{3}[\s.-]?\d{2}[\s.-]?\d{2}\b/g
-  const adaylar = metin.match(grupluRegex) || []
-  for (const a of adaylar) {
-    const rakamlar = a.replace(/[^\d]/g, '')
-    // Türkiye'de cep telefonu numaraları her zaman 5 ile başlar (yerel kısım).
-    // Bu yüzden önek hariç tutulduğunda kalan 10 hanelik yerel kısmın
-    // ilk hanesi 5 olmalı — böylece bütçe/yıl/km gibi rastgele 10 haneli
-    // sayılar yanlış pozitif vermez, ama gerçek GSM numaraları (öneksiz dahil) yakalanır.
-    if (rakamlar.length === 10 && rakamlar.startsWith('5')) return true
-    if (rakamlar.length === 11 && rakamlar.startsWith('05')) return true
-    if (rakamlar.length === 12 && rakamlar.startsWith('905')) return true
+  // Metni boşlukla ayrılmış öbeklere böl. Ardışık sadece-rakam öbeklerini birleştirerek
+  // 10-11 haneli bir telefon numarası oluşup oluşmadığını kontrol et. Böylece
+  // "4343 22 2323 21 13 05542980504" gibi önce alakasız sayılar sonra gerçek numara
+  // olan metinlerde de numara bulunur, ama "1000000 1000 1000" gibi tek bir büyük
+  // sayının İÇİNDEN yanlış eşleşme olmaz — çünkü her öbek kendi başına bir birim
+  // sayılır, öbek içi kaymaya (kayan pencere) izin verilmez.
+  const kelimeler = metin.split(/\s+/).filter(k => k.length > 0)
+  for (let i = 0; i < kelimeler.length; i++) {
+    if (!/^\d+$/.test(kelimeler[i])) continue
+    let birlesik = ''
+    for (let j = i; j < kelimeler.length && /^\d+$/.test(kelimeler[j]); j++) {
+      birlesik += kelimeler[j]
+      if (birlesik.length > 11) break
+      if (birlesik.length === 10 || birlesik.length === 11) {
+        if (birlesik[0] === '0' || birlesik[0] === '5') return true
+      }
+    }
+  }
+  return false
+}
+
+function tekKelimeSacmaMi(kelime) {
+  const k = kelime.toLowerCase()
+  if (k.length < 3) return false
+  // Aynı karakterin art arda çok tekrarı (ör. "aaaa", "asdasdasd" gibi kelime-içi desen)
+  if (/(.)\1{3,}/.test(k)) return true
+  if (k.length >= 6) {
+    for (const uzunluk of [2, 3]) {
+      const obek = k.slice(0, uzunluk)
+      const tekrar = obek.repeat(Math.ceil(k.length / uzunluk)).slice(0, k.length)
+      if (tekrar === k) return true
+    }
+  }
+  // Sesli harf içermeyen 3+ karakterlik kelime (Türkçe'de klavye rastgeleliğinin işareti)
+  if (k.length >= 3 && !/[aeıioöuüâîû]/i.test(k)) return true
+  // 3 karakterlik bir alt-dizinin 3+ kez tekrarı (tam periyodik olmasa da, ör. "sadasdsadsad")
+  if (k.length >= 8) {
+    const sayac = {}
+    for (let i = 0; i <= k.length - 3; i++) {
+      const parca = k.slice(i, i + 3)
+      sayac[parca] = (sayac[parca] || 0) + 1
+    }
+    if (Math.max(...Object.values(sayac)) >= 3) return true
   }
   return false
 }
@@ -282,8 +311,20 @@ function aciklamaSacmaMi(deger) {
       if (tekrar === bosluksuz.toLowerCase()) return true
     }
   }
+  // Kelime bazlı kontrol: birden fazla farklı ama her biri tek başına saçma olan
+  // "kelime" içeren metinler (ör. "sfdsdfsdf sdfsd fsdfsdfsdfsd sdfsd"),
+  // ya da tek bir uzun saçma "kelime" (ör. "asassadasdasddddadd")
+  const kelimeler = metin.split(/\s+/).filter(k => k.length > 0)
+  if (kelimeler.length === 1) {
+    if (tekKelimeSacmaMi(kelimeler[0])) return true
+  } else if (kelimeler.length >= 2) {
+    const sacmaSayisi = kelimeler.filter(tekKelimeSacmaMi).length
+    if (sacmaSayisi / kelimeler.length > 0.5) return true
+  }
   return false
 }
+
+
 
 function aciklamaSorunlari(deger) {
   const sorunlar = []
@@ -314,6 +355,7 @@ function adKontrol(ad) {
   const kucuk = ad.toLowerCase()
   if (YASAK_KELIMELER.some(k => kucuk.includes(k))) return false
   if (tekrarliKarakterVar(ad)) return false
+  if (ad.trim().length >= 3 && tekKelimeSacmaMi(ad.trim())) return false
   return true
 }
 
@@ -337,9 +379,9 @@ function Adim6Misafir({ data, set }) {
   function alanStil(dolu, hata) {
     return {
       width:'100%', padding:'9px 12px',
-      border:`1.5px solid ${hata ? '#fca5a5' : dolu ? '#86efac' : '#FCD34D'}`,
+      border:`1.5px solid ${hata ? '#F87171' : dolu ? '#86efac' : '#F87171'}`,
       borderRadius:9, fontSize:14, fontFamily:'inherit',
-      background: hata ? '#fff5f5' : dolu ? '#f0fdf4' : '#FFFBEB',
+      background: hata ? '#FECACA' : dolu ? '#f0fdf4' : '#FECACA',
       outline:'none', boxSizing:'border-box',
     }
   }
@@ -408,8 +450,8 @@ function Adim6Misafir({ data, set }) {
         <div style={{display:'flex'}}>
           <span style={{
             display:'flex',alignItems:'center',padding:'0 10px',
-            background: telDolu ? '#f0fdf4' : '#FFFBEB',
-            border:`1.5px solid ${telDolu ? '#86efac' : '#FCD34D'}`,
+            background: telDolu ? '#f0fdf4' : '#FECACA',
+            border:`1.5px solid ${telDolu ? '#86efac' : '#F87171'}`,
             borderRight:'none',borderRadius:'9px 0 0 9px',
             fontSize:13,color:'#4a5568',fontWeight:500,
           }}>+90</span>
@@ -429,65 +471,19 @@ function Adim6Misafir({ data, set }) {
             </span>
           </label>
           <input style={alanStil(sifreGecerli, data.sifre && data.sifre.length < 6)}
-            type="password" placeholder="••••••"
+            type="password" autoComplete="new-password" placeholder="••••••"
             value={data.sifre} onChange={e=>set('sifre',e.target.value)} />
         </div>
         <div>
           <label style={labelStil}>Tekrar *</label>
           <input style={alanStil(sifreEslesiyor, sifreEslesmiyor)}
-            type="password" placeholder="••••••"
+            type="password" autoComplete="new-password" placeholder="••••••"
             value={data.sifre2} onChange={e=>set('sifre2',e.target.value)} />
           {sifreEslesmiyor && <div style={{fontSize:11,color:'#dc2626',fontWeight:600,marginTop:3}}>✗ Şifreler uyuşmuyor</div>}
           {sifreEslesiyor && <div style={{fontSize:11,color:'#16a34a',fontWeight:600,marginTop:3}}>✓ Uyuşuyor</div>}
         </div>
       </div>
-
-      {/* Robot doğrulama */}
-      <div style={{
-        border:`1.5px solid ${robotOnaylandi ? '#86efac' : '#FCD34D'}`,
-        borderRadius:10, padding:'12px 14px',
-        background: robotOnaylandi ? '#f0fdf4' : '#FFFBEB',
-      }}>
-        {robotOnaylandi ? (
-          <div style={{display:'flex',alignItems:'center',gap:8,color:'#15803d',fontSize:13,fontWeight:600}}>
-            <span style={{fontSize:18}}>✅</span> Doğrulama tamamlandı
-          </div>
-        ) : (
-          <>
-            <div style={{fontSize:12,fontWeight:600,color:'#92400E',marginBottom:8}}>
-              🔢 Robot doğrulaması — Sonucu yazın:
-            </div>
-            <div style={{display:'flex',alignItems:'center',gap:10}}>
-              <div style={{
-                background:'white',border:'1.5px solid #FCD34D',borderRadius:8,
-                padding:'8px 16px',fontSize:16,fontWeight:700,color:'#0f172a',
-                letterSpacing:2,flexShrink:0,
-              }}>
-                {soru.a} + {soru.b} = ?
-              </div>
-              <input
-                style={{
-                  flex:1,padding:'8px 12px',border:'1.5px solid #FCD34D',
-                  borderRadius:8,fontSize:16,fontWeight:700,
-                  textAlign:'center',fontFamily:'inherit',
-                  background:'#FFFBEB',outline:'none',maxWidth:80,
-                }}
-                type="tel" maxLength={2} placeholder="?"
-                value={girilenKod}
-                onChange={e => {
-                  const val = e.target.value.replace(/[^0-9]/g,'')
-                  setGirilenKod(val)
-                  if (val && Number(val) === soru.cevap) setRobotOnaylandi(true)
-                }}
-              />
-            </div>
-            {girilenKod && Number(girilenKod) !== soru.cevap && (
-              <div style={{fontSize:11,color:'#dc2626',marginTop:6}}>Yanlış cevap, tekrar deneyin</div>
-            )}
-          </>
-        )}
-      </div>
-
+      {/* Robot dogrulama kaldirildi */}
       <div style={{fontSize:11,color:'#9ca3af',marginTop:8}}>
         🔒 Kaydolarak <span style={{color:'#0D7A6B'}}>Kullanım Koşulları</span>nı kabul etmiş olursunuz.
       </div>
@@ -502,8 +498,8 @@ function OdaSecici({ oda, toggle }) {
   return (
     <div style={{
       display:'flex', flexWrap:'wrap', gap:8,
-      background: doluMu ? '#DCFCE7' : '#FEF3C7',
-      border: `2px solid ${doluMu ? '#4ADE80' : '#FCD34D'}`,
+      background: doluMu ? '#DCFCE7' : '#FECACA',
+      border: `2px solid ${doluMu ? '#4ADE80' : '#F87171'}`,
       borderRadius:12, padding:'12px',
       transition:'background 0.25s, border-color 0.25s',
     }}>
@@ -519,7 +515,7 @@ function OdaSecici({ oda, toggle }) {
               outline:'none', border:'none',
               background: secili ? '#0D7A6B' : 'rgba(255,255,255,0.85)',
               color: secili ? 'white' : '#92400E',
-              boxShadow: secili ? 'none' : '0 0 0 1.5px #FCD34D',
+              boxShadow: secili ? 'none' : '0 0 0 1.5px #F87171',
             }}>{o}</button>
         )
       })}
@@ -535,8 +531,8 @@ function TekSecimChipGrubu({ secenekler, secili, onSec }) {
   return (
     <div style={{
       display:'flex', flexWrap:'wrap', gap:8,
-      background: doluMu ? '#DCFCE7' : '#FEF3C7',
-      border: `2px solid ${doluMu ? '#4ADE80' : '#FCD34D'}`,
+      background: doluMu ? '#DCFCE7' : '#FECACA',
+      border: `2px solid ${doluMu ? '#4ADE80' : '#F87171'}`,
       borderRadius:12, padding:'12px',
       transition:'background 0.25s, border-color 0.25s',
     }}>
@@ -552,7 +548,7 @@ function TekSecimChipGrubu({ secenekler, secili, onSec }) {
               outline:'none', border:'none',
               background: sec ? '#0D7A6B' : 'rgba(255,255,255,0.85)',
               color: sec ? 'white' : '#92400E',
-              boxShadow: sec ? 'none' : '0 0 0 1.5px #FCD34D',
+              boxShadow: sec ? 'none' : '0 0 0 1.5px #F87171',
             }}>{o}</button>
         )
       })}
@@ -654,7 +650,7 @@ function AciklamaAdimi({ data, set, katYol }) {
       )}
 
       {sorunlar.length > 0 && (
-        <div style={{background:'#FEF2F2',border:'1.5px solid #fca5a5',borderRadius:10,padding:'10px 14px',marginBottom:14,display:'flex',flexDirection:'column',gap:6}}>
+        <div style={{background:'#FEF2F2',border:'1.5px solid #F87171',borderRadius:10,padding:'10px 14px',marginBottom:14,display:'flex',flexDirection:'column',gap:6}}>
           {sorunlar.map(s => (
             <div key={s.kod} style={{fontSize:12.5,color:'#B91C1C',fontWeight:600,lineHeight:1.5}}>{s.mesaj}</div>
           ))}
@@ -673,7 +669,8 @@ function AciklamaAdimi({ data, set, katYol }) {
           rows={5}
           placeholder={placeholder}
           style={{resize:'vertical',lineHeight:1.7,fontSize:14,
-            borderColor: sorunlar.length > 0 ? '#fca5a5' : undefined,
+            borderColor: yeterli ? '#86efac' : '#F87171',
+            background: yeterli ? '#f0fdf4' : '#FECACA',
           }}
           value={data.aciklama}
           onChange={e=>set('aciklama',e.target.value)}
@@ -977,6 +974,7 @@ export default function IlanForm({ open, onClose, onSubmit, user, kategoriAgaci,
         if (error) { alert('Bir hata oluştu: ' + error.message); return }
         setDone(true)
         onSubmit && onSubmit(final)
+        fetch('/api/bildirim-gonder', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ email: 'caner.demiral@gmail.com', baslik: 'Bir ilan düzenleme onayı bekliyor', govde: (duzenlenecekIlan.kategori || '') + ' ilanı için değişiklik teklifi geldi.', tur: 'admin_duzenleme' }) }).catch(() => {})
       } catch (e) {
         alert('Bağlantı hatası, tekrar deneyin')
       } finally {
@@ -1009,6 +1007,12 @@ export default function IlanForm({ open, onClose, onSubmit, user, kategoriAgaci,
       })
       const sonuc = await res.json()
       if (sonuc.basarili) {
+        // Meta Pixel: Lead event
+        if (typeof window !== 'undefined' && window.fbq) {
+          window.fbq('track', 'Lead')
+        }
+        fetch('/api/bildirim-gonder', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ email: data.email, baslik: 'Hesabınız hazır! 🎉', govde: 'İlanınız onay bekliyor, en kısa sürede yayına alınacak.', tur: 'misafir_hazir' }) }).catch(() => {})
+        fetch('/api/bildirim-gonder', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ email: 'caner.demiral@gmail.com', baslik: 'Yeni bir ilan onay bekliyor (misafir)', govde: (data.kategori || '') + ' - ' + (data.sehir || 'Türkiye geneli'), tur: 'admin_ilan' }) }).catch(() => {})
         // Otomatik giriş - Supabase session'ı ayarla
         if (sonuc.session) {
           const { supabase: sb } = await import('../lib/supabase')
@@ -1208,7 +1212,7 @@ export default function IlanForm({ open, onClose, onSubmit, user, kategoriAgaci,
                   )}
 
                   <div className={styles.katBaslik2}>
-                    {katYol.length === 0 ? 'Ne almak istiyorsunuz?' : `${katYol[katYol.length-1].label} içinde seçin`}
+                    {katYol.length === 0 ? 'Ne almak istiyorsunuz? (satıcılar size teklif versin)' : `${katYol[katYol.length-1].label} içinde seçin`}
                   </div>
 
                   {aktifKatListesi.length > 0 ? (
@@ -1273,8 +1277,8 @@ export default function IlanForm({ open, onClose, onSubmit, user, kategoriAgaci,
                   <div className={styles.fieldGroup} style={{opacity: data.tumTurkiye ? 0.4 : 1, pointerEvents: data.tumTurkiye ? 'none' : 'auto', transition:'opacity 0.2s'}}>
                     <label className="form-label">Şehir *</label>
                     <select className="form-select" disabled={data.tumTurkiye} style={{
-                      background: !data.sehir ? '#FFFBEB' : '#f0fdf4',
-                      borderColor: !data.sehir ? '#FCD34D' : '#86efac',
+                      background: !data.sehir ? '#FECACA' : '#f0fdf4',
+                      borderColor: !data.sehir ? '#F87171' : '#86efac',
                     }} value={data.sehir}
                       onChange={e => { set('sehir',e.target.value); set('ilce','') }}>
                       <option value="">Şehir seçin *</option>
@@ -1339,8 +1343,8 @@ export default function IlanForm({ open, onClose, onSubmit, user, kategoriAgaci,
                               onBlur={e => set('fiyatMin', fiyatYuvarla(e.target.value) || '0')} />
                             <span className={styles.rangeSep}>–</span>
                             <input className="form-select" style={{flex:1,minWidth:0,
-                              background: !data.fiyatMax ? '#FFFBEB' : '#f0fdf4',
-                              borderColor: !data.fiyatMax ? '#FCD34D' : '#86efac',
+                              background: !data.fiyatMax ? '#FECACA' : '#f0fdf4',
+                              borderColor: !data.fiyatMax ? '#F87171' : '#86efac',
                             }} type="text" inputMode="numeric"
                               placeholder={data.kategori === 'is-ilanlari' ? 'En fazla ₺ (üst sınır) *' : 'En fazla ₺ *'}
                               value={data.fiyatMax ? Number(data.fiyatMax).toLocaleString('tr-TR') : ''}
@@ -1392,8 +1396,8 @@ export default function IlanForm({ open, onClose, onSubmit, user, kategoriAgaci,
                           <>
                             <div className={styles.rangeRow}>
                               <input className="form-select" style={{flex:1,minWidth:0,
-                                background: !data.m2Min ? '#FFFBEB' : '#f0fdf4',
-                                borderColor: !data.m2Min ? '#FCD34D' : hatali ? '#DC2626' : '#86efac',
+                                background: !data.m2Min ? '#FECACA' : '#f0fdf4',
+                                borderColor: !data.m2Min ? '#F87171' : hatali ? '#DC2626' : '#86efac',
                               }} type="text" inputMode="numeric"
                                 placeholder="En az m² *"
                                 value={data.m2Min||''}
@@ -1522,16 +1526,16 @@ export default function IlanForm({ open, onClose, onSubmit, user, kategoriAgaci,
                         <label className="form-label">Model yılı aralığı <span style={{color:"#dc2626",fontWeight:700}}>*</span></label>
                         <div className={styles.rangeRow}>
                           <select className="form-select" style={{flex:1,
-                            background: !data.yilMin ? '#FFFBEB' : '#f0fdf4',
-                            borderColor: !data.yilMin ? '#FCD34D' : '#86efac',
+                            background: !data.yilMin ? '#FECACA' : '#f0fdf4',
+                            borderColor: !data.yilMin ? '#F87171' : '#86efac',
                           }} value={data.yilMin} onChange={e=>set('yilMin',e.target.value)}>
                             <option value="">En eski yıl *</option>
                             {YIL_SECENEKLER.map(y=><option key={y} value={y}>{y}</option>)}
                           </select>
                           <span className={styles.rangeSep}>–</span>
                           <select className="form-select" style={{flex:1,
-                            background: !data.yilMax ? '#FFFBEB' : '#f0fdf4',
-                            borderColor: !data.yilMax ? '#FCD34D' : '#86efac',
+                            background: !data.yilMax ? '#FECACA' : '#f0fdf4',
+                            borderColor: !data.yilMax ? '#F87171' : '#86efac',
                           }} value={data.yilMax || String(new Date().getFullYear())} onChange={e=>set('yilMax',e.target.value)}>
                             <option value="">En yeni yıl *</option>
                             {YIL_SECENEKLER.filter(y=>!data.yilMin||y>=Number(data.yilMin)).map(y=><option key={y} value={y}>{y}</option>)}
@@ -1567,16 +1571,16 @@ export default function IlanForm({ open, onClose, onSubmit, user, kategoriAgaci,
                         <label className="form-label">Model yılı aralığı <span style={{color:"#dc2626",fontWeight:700}}>*</span></label>
                         <div className={styles.rangeRow}>
                           <select className="form-select" style={{flex:1,
-                            background: !data.yilMin ? '#FFFBEB' : '#f0fdf4',
-                            borderColor: !data.yilMin ? '#FCD34D' : '#86efac',
+                            background: !data.yilMin ? '#FECACA' : '#f0fdf4',
+                            borderColor: !data.yilMin ? '#F87171' : '#86efac',
                           }} value={data.yilMin} onChange={e=>set('yilMin',e.target.value)}>
                             <option value="">En eski yıl *</option>
                             {YIL_SECENEKLER.map(y=><option key={y} value={y}>{y}</option>)}
                           </select>
                           <span className={styles.rangeSep}>–</span>
                           <select className="form-select" style={{flex:1,
-                            background: !data.yilMax ? '#FFFBEB' : '#f0fdf4',
-                            borderColor: !data.yilMax ? '#FCD34D' : '#86efac',
+                            background: !data.yilMax ? '#FECACA' : '#f0fdf4',
+                            borderColor: !data.yilMax ? '#F87171' : '#86efac',
                           }} value={data.yilMax || String(new Date().getFullYear())} onChange={e=>set('yilMax',e.target.value)}>
                             <option value="">En yeni yıl *</option>
                             {YIL_SECENEKLER.filter(y=>!data.yilMin||y>=Number(data.yilMin)).map(y=><option key={y} value={y}>{y}</option>)}
@@ -1599,16 +1603,16 @@ export default function IlanForm({ open, onClose, onSubmit, user, kategoriAgaci,
                         <label className="form-label">Model yılı aralığı <span style={{color:"#dc2626",fontWeight:700}}>*</span></label>
                         <div className={styles.rangeRow}>
                           <select className="form-select" style={{flex:1,
-                            background: !data.yilMin ? '#FFFBEB' : '#f0fdf4',
-                            borderColor: !data.yilMin ? '#FCD34D' : '#86efac',
+                            background: !data.yilMin ? '#FECACA' : '#f0fdf4',
+                            borderColor: !data.yilMin ? '#F87171' : '#86efac',
                           }} value={data.yilMin} onChange={e=>set('yilMin',e.target.value)}>
                             <option value="">En eski yıl *</option>
                             {YIL_SECENEKLER.map(y=><option key={y} value={y}>{y}</option>)}
                           </select>
                           <span className={styles.rangeSep}>–</span>
                           <select className="form-select" style={{flex:1,
-                            background: !data.yilMax ? '#FFFBEB' : '#f0fdf4',
-                            borderColor: !data.yilMax ? '#FCD34D' : '#86efac',
+                            background: !data.yilMax ? '#FECACA' : '#f0fdf4',
+                            borderColor: !data.yilMax ? '#F87171' : '#86efac',
                           }} value={data.yilMax || String(new Date().getFullYear())} onChange={e=>set('yilMax',e.target.value)}>
                             <option value="">En yeni yıl *</option>
                             {YIL_SECENEKLER.filter(y=>!data.yilMin||y>=Number(data.yilMin)).map(y=><option key={y} value={y}>{y}</option>)}

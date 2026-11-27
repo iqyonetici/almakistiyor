@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import Head from 'next/head'
 import { useRouter } from 'next/router'
 import { useAuth } from '../context/AuthContext'
@@ -10,7 +10,6 @@ function randomCaptcha() {
   return { a, b, answer: a + b }
 }
 
-// Demo kullanıcılar — Supabase Auth kurulmadan önce
 const DEMO_USERS = [
   { email: 'alici1@demo.com', sifre: 'Alici123!', ad: 'Mehmet', soyad: 'Arslan', telefon: '5321112233', sehir: 'İstanbul', tur: 'alici' },
   { email: 'alici2@demo.com', sifre: 'Alici123!', ad: 'Zeynep', soyad: 'Koçak', telefon: '5413334455', sehir: 'Ankara', tur: 'alici' },
@@ -19,11 +18,12 @@ const DEMO_USERS = [
 ]
 
 export default function Giris() {
-  const { girisYap, demoGiris } = useAuth()
+  const { girisYap, demoGiris, user, yuklendi } = useAuth()
   const router = useRouter()
+  useEffect(() => { if (yuklendi && user) router.push('/') }, [yuklendi, user])
   const [email, setEmail] = useState('')
   const [sifre, setSifre] = useState('')
-  const [captcha, setCaptcha] = useState(randomCaptcha())
+  const [captcha, setCaptcha] = useState(randomCaptcha)
   const [captchaInput, setCaptchaInput] = useState('')
   const [hata, setHata] = useState('')
   const [yukleniyor, setYukleniyor] = useState(false)
@@ -40,37 +40,19 @@ export default function Giris() {
     setYukleniyor(true)
     const emailTemiz = email.trim().toLowerCase()
 
-    // Önce Supabase Auth dene
     const { error } = await girisYap(emailTemiz, sifre.trim())
-    if (!error) {
-      router.push('/')
-      return
-    }
+    if (!error) { router.push('/'); return }
 
-    // @iq.com kullanıcıları — Supabase kullanicilar tablosundan kontrol
     if (emailTemiz.endsWith('@iq.com') && sifre.trim() === '12344321') {
       const { supabase } = await import('../lib/supabase')
       if (supabase) {
-        const { data: kullanici } = await supabase
-          .from('kullanicilar')
-          .select('*')
-          .eq('email', emailTemiz)
-          .single()
-        if (kullanici) {
-          demoGiris({ ...kullanici, sifre: '12344321' })
-          router.push('/')
-          return
-        }
+        const { data: kullanici } = await supabase.from('kullanicilar').select('*').eq('email', emailTemiz).single()
+        if (kullanici) { demoGiris({ ...kullanici, sifre: '12344321' }); router.push('/'); return }
       }
     }
 
-    // Sabit demo kullanıcıları
     const demo = DEMO_USERS.find(u => u.email === emailTemiz && u.sifre === sifre.trim())
-    if (demo) {
-      demoGiris(demo)
-      router.push('/')
-      return
-    }
+    if (demo) { demoGiris(demo); router.push('/'); return }
 
     setHata('E-posta veya şifre hatalı.')
     setYukleniyor(false)
@@ -81,15 +63,17 @@ export default function Giris() {
       <Head><title>Giriş Yap — AlmakIstiyor.com</title></Head>
       <div className={styles.wrap}>
         <div className={styles.box}>
-          <a href="/" className={styles.logo}>
-            <svg width="148" height="36" viewBox="0 0 300 72" fill="none">
-              <path d="M20 8 L36 4 L52 8 L52 30 C52 42 36 50 36 50 C36 50 20 42 20 30 Z" fill="#0D7A6B"/>
-              <path d="M27 27 L33 33 L46 20" stroke="white" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"/>
-              <text x="62" y="44" fontFamily="Sora,sans-serif" fontWeight="700" fontSize="28" fill="#0D7A6B">almak</text>
-              <text x="163" y="44" fontFamily="Sora,sans-serif" fontWeight="400" fontSize="28" fill="#1A1D23">istiyor</text>
-              <text x="277" y="44" fontFamily="Sora,sans-serif" fontWeight="700" fontSize="28" fill="#F5A623">.</text>
-            </svg>
+
+          {/* Logo — gerçek PNG ikonu, beyaz padding olmadan */}
+          <a href="/" className={styles.logo} style={{display:'flex',alignItems:'center',gap:8,textDecoration:'none',marginBottom:8}}>
+            <img src="/almakistiyor-icon.png" alt="almakistiyor" width="40" height="40" style={{borderRadius:10,display:'block'}} />
+            <span style={{fontFamily:'Sora,sans-serif',fontSize:22,lineHeight:1}}>
+              <span style={{fontWeight:700,color:'#0D7A6B'}}>almak</span>
+              <span style={{fontWeight:400,color:'#1A1D23'}}>istiyor</span>
+              <span style={{fontWeight:700,color:'#F5A623'}}>.com</span>
+            </span>
           </a>
+
           <h2 className={styles.title}>Hoş geldiniz</h2>
           <p className={styles.sub}>Hesabınıza giriş yapın</p>
 
@@ -103,7 +87,7 @@ export default function Giris() {
               <label className="form-label">Şifre</label>
               <input className="form-input" type="password" placeholder="••••••••"
                 value={sifre} onChange={e => setSifre(e.target.value)} required />
-              <a href="#" className={styles.sifreSifirla}>Şifremi unuttum</a>
+              <a href="/sifremi-unuttum" className={styles.sifreSifirla}>Şifremi unuttum</a>
             </div>
             <div className={styles.captchaBox}>
               <span className={styles.captchaLabel}>🤖 Robot değilim:</span>
@@ -113,14 +97,29 @@ export default function Giris() {
                 onChange={e => setCaptchaInput(e.target.value)} />
             </div>
             {hata && <div className={styles.hataBox}>{hata}</div>}
+
+            {/* Giriş Yap butonu */}
             <button type="submit" className="btn-primary"
               style={{width:'100%',justifyContent:'center',padding:13}}
               disabled={yukleniyor}>
               {yukleniyor ? 'Giriş yapılıyor...' : 'Giriş Yap →'}
             </button>
           </form>
-          <p className={styles.altLink}>Hesabınız yok mu? <a href="/kayit">Ücretsiz kayıt olun</a></p>
-          <p className={styles.altLink} style={{marginTop:6}}>
+
+          {/* Üye Ol — sarı büyük buton */}
+          <p style={{margin:'16px 0 6px',textAlign:'center',color:'#64748B',fontSize:13}}>
+            Hesabınız yok mu?
+          </p>
+          <a href="/kayit" style={{
+            display:'block', width:'100%', textAlign:'center',
+            background:'#FFC107', color:'#fff', fontWeight:700,
+            fontSize:15, padding:'13px', borderRadius:10,
+            textDecoration:'none', boxSizing:'border-box'
+          }}>
+            Üye Ol →
+          </a>
+
+          <p className={styles.altLink} style={{marginTop:12}}>
             Profesyonel erişim? <a href="/pro">Paketlere bakın →</a>
           </p>
         </div>

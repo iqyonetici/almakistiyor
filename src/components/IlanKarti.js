@@ -21,13 +21,21 @@ function anaKatBul(ilan) {
   return ANA_KAT_RENK[yolKok] || ANA_KAT_RENK[ilan?.kategori] || VARSAYILAN_RENK
 }
 
+function emlakTipIkonu(ilan) {
+  const ikonHaritasi = { 'daire':'🏢', 'villa':'🏡', 'arsa':'🌿', 'işyeri':'🏬', 'müstakil':'🏠', 'depo':'🏭', 'tarla':'🌾' }
+  const tumEtiketler = (ilan.tags || []).map(t => (t.label || '').toLowerCase()).join(' ')
+  const bulunan = Object.keys(ikonHaritasi).find(k => tumEtiketler.includes(k))
+  return bulunan ? ikonHaritasi[bulunan] : '🏠'
+}
+
 function islemRozetBul(ilan) {
   // Satılık/Kiralık rozeti: emlak ve iş makineleri kategorilerinde
   const rozetliKategoriler = ['emlak', 'is-makineleri']
   if (!rozetliKategoriler.includes(ilan?.kategori) || !ilan?.islemTuru) return null
   const makine = ilan.kategori === 'is-makineleri'
+  const emlakIkon = ilan.kategori === 'emlak' ? emlakTipIkonu(ilan) : '🏠'
   if (ilan.islemTuru === 'kirala')   return { etiket:'KİRALIK', renk:'#EA580C', bg:'#FFEDD5', text:'#9A3412', ikon: makine ? '🚜' : '🔑' }
-  if (ilan.islemTuru === 'satin-al') return { etiket:'SATILIK', renk:'#16A34A', bg:'#DCFCE7', text:'#15803D', ikon: makine ? '🚜' : '🏠' }
+  if (ilan.islemTuru === 'satin-al') return { etiket:'SATILIK', renk:'#16A34A', bg:'#DCFCE7', text:'#15803D', ikon: makine ? '🚜' : emlakIkon }
   return null
 }
 
@@ -66,7 +74,12 @@ function getKatConfig(ilan) {
     const tipTag = ilan.tags?.find(t =>
       ['Daire','Villa','Arsa','İşyeri','Müstakil Ev','Müstakil','Depo','Tarla'].includes(t.label)
     )
-    const tip = (tipTag?.label || '').toLowerCase()
+    let tip = (tipTag?.label || '').toLowerCase()
+    if (!tip) {
+      const tumEtiketler = (ilan.tags || []).map(t => (t.label || '').toLowerCase()).join(' ')
+      const anahtarKelimeler = ['daire','villa','arsa','işyeri','müstakil','depo','tarla']
+      tip = anahtarKelimeler.find(k => tumEtiketler.includes(k)) || ''
+    }
     const key = `emlak-${tip}`
     return KAT_CONFIG[key] || KAT_CONFIG['emlak']
   }
@@ -76,7 +89,13 @@ function getKatConfig(ilan) {
 function getIlanRenk(ilan) {
   if (ilan.kategori === 'emlak') {
     const tipTag = ilan.tags?.find(t => ['Daire','Villa','Arsa','İşyeri','Müstakil Ev','Depo','Tarla'].includes(t.label))
-    const tip = tipTag?.label || ''
+    let tip = tipTag?.label || ''
+    if (!tip) {
+      const tumEtiketler = (ilan.tags || []).map(t => (t.label || '').toLowerCase()).join(' ')
+      const anahtarHaritasi = { 'daire':'Daire', 'villa':'Villa', 'arsa':'Arsa', 'işyeri':'İşyeri', 'müstakil':'Müstakil Ev', 'depo':'Depo', 'tarla':'Tarla' }
+      const bulunan = Object.keys(anahtarHaritasi).find(k => tumEtiketler.includes(k))
+      tip = bulunan ? anahtarHaritasi[bulunan] : ''
+    }
     if (tip === 'Daire')       return { bg:'#F0F7FF', border:'#C5DCF8', badge:'#2563EB', badgeBg:'#DBEAFE' }
     if (tip === 'Villa')       return { bg:'#F0FDF4', border:'#86EFAC', badge:'#16A34A', badgeBg:'#DCFCE7' }
     if (tip === 'Arsa')        return { bg:'#FFFBEB', border:'#FCD34D', badge:'#D97706', badgeBg:'#FEF3C7' }

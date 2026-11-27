@@ -6,6 +6,7 @@ import { sehirler, getIlceler } from '../data/sehirler'
 import styles from './kayit.module.css'
 
 const SARI = '#F5A623'
+const KIRMIZI = '#FCA5A5'
 
 const YASAK_KELIMELER = [
   'sik','orospu','piç','pic','göt','got','amk','bok','oç','oc',
@@ -91,7 +92,7 @@ export default function Kayit() {
   const ilceler = getIlceler(sehir)
 
   // Zorunlu alan stili — hata yoksa sarı çerçeve
-  const zorunluStil = (alan, doluMu) => hatalar[alan] ? undefined : doluMu ? { borderColor: '#86efac' } : { borderColor: SARI }
+  const zorunluStil = (alan, doluMu) => hatalar[alan] ? undefined : doluMu ? { borderColor: '#86efac', background: '#f0fdf4' } : { borderColor: KIRMIZI, background: '#FEE2E2' }
 
   function canliKontrolEt(alanlar) {
     setHatalar(h => {
@@ -112,7 +113,6 @@ export default function Kayit() {
     if (sifre.length < 6) h.sifre = 'En az 6 karakter'
     if (sifre !== sifre2) h.sifre2 = 'Şifreler eşleşmiyor'
     if (!sehir) h.sehir = 'Şehir seçin'
-    if (parseInt(captchaInput) !== captcha.answer) h.captcha = 'Yanlış cevap'
     if (!kvkk || !sozlesme) h.sozlesme = 'Sözleşmeleri onaylayın'
     setHatalar(h)
     return Object.keys(h).length === 0
@@ -143,7 +143,7 @@ export default function Kayit() {
     }).catch(() => {})
 
     // Başarılı — Supabase doğrulama maili gönderdi
-    if (data && data.session) { router.push('/panel') } else { setBasarili(true) }
+    if (data && data.session) { router.push('/?ilanver=1') } else { setBasarili(true) }
   }
 
   const Logo = () => (
@@ -196,7 +196,7 @@ export default function Kayit() {
             <h2 className={styles.stepTitle}>Hesap oluşturun</h2>
             <div style={{display:'flex',alignItems:'center',gap:8,background:'#F0FBF8',border:'1px solid #B2DDD7',borderRadius:8,padding:'8px 12px',marginBottom:16,fontSize:12,color:'#085549',lineHeight:1.4}}>
               <span style={{fontSize:15,flexShrink:0}}>🔒</span>
-              <span>Bilgileriniz güvenle saklanır, paylaşılmaz. <strong style={{color:SARI}}>Sarı alanlar zorunludur.</strong></span>
+              <span>Bilgileriniz güvenle saklanır, paylaşılmaz. <strong style={{color:KIRMIZI}}>Kırmızı alanlar zorunludur.</strong></span>
             </div>
 
             <div className={styles.kompaktGrid}>
@@ -229,9 +229,9 @@ export default function Kayit() {
                 <div className={styles.telWrap}>
                   <span className={styles.telPrefiks}>+90</span>
                   <input className={`form-input ${styles.kompaktInput} ${hatalar.telefon?styles.inputHata:''}`}
-                    style={{borderRadius:'0 8px 8px 0',borderLeft:'none',...(hatalar.telefon?{}:{borderColor:SARI})}}
+                    style={{borderRadius:'0 8px 8px 0',borderLeft:'none',...(hatalar.telefon ? {} : telefon.replace(/\D/g,'').length >= 10 ? {borderColor:'#86efac',background:'#f0fdf4'} : {borderColor:KIRMIZI,background:'#FEE2E2'})}}
                     placeholder="532 111 22 33" value={telefon}
-                    onChange={e => setTelefon(formatTel(e.target.value))} maxLength={13} />
+                    onChange={e => { setTelefon(formatTel(e.target.value)); setHatalar(h => { const y = {...h}; if (e.target.value.replace(/\D/g,'').length >= 10) delete y.telefon; return y }) }} maxLength={13} />
                 </div>
                 {hatalar.telefon && <span className={styles.hata}>{hatalar.telefon}</span>}
               </div>
@@ -257,7 +257,7 @@ export default function Kayit() {
                 <ZLabel not="(en az 6 karakter)">Şifre</ZLabel>
                 <input className={`form-input ${styles.kompaktInput} ${hatalar.sifre?styles.inputHata:''}`}
                   style={zorunluStil('sifre', sifre.length >= 6)}
-                  type="password" placeholder="••••••••" value={sifre}
+                  type="password" placeholder="••••••••" value={sifre} autoComplete="new-password"
                   onChange={e => setSifre(e.target.value)} />
                 {hatalar.sifre && <span className={styles.hata}>{hatalar.sifre}</span>}
               </div>
@@ -265,22 +265,13 @@ export default function Kayit() {
                 <ZLabel>Şifre Tekrar</ZLabel>
                 <input className={`form-input ${styles.kompaktInput} ${hatalar.sifre2?styles.inputHata:''}`}
                   style={zorunluStil('sifre2', sifre2.length >= 6 && sifre === sifre2)}
-                  type="password" placeholder="••••••••" value={sifre2}
+                  type="password" placeholder="••••••••" value={sifre2} autoComplete="new-password"
                   onChange={e => { const v = e.target.value; setSifre2(v); setHatalar(h => { const y = {...h}; if (v && sifre !== v) y.sifre2 = 'Şifreler eşleşmiyor'; else delete y.sifre2; return y }) }} />
                 {hatalar.sifre2 && <span className={styles.hata}>{hatalar.sifre2}</span>}
               </div>
             </div>
 
-            {/* CAPTCHA */}
-            <div className={styles.captchaBox} style={{borderColor:SARI}}>
-              <span style={{fontSize:13,fontWeight:500,color:'var(--text-2)'}}>🤖 Robot doğrulama <span style={{color:SARI,fontWeight:700}}>*</span></span>
-              <span className={styles.captchaSoru}>{captcha.a} + {captcha.b} =</span>
-              <input className={`form-input ${hatalar.captcha?styles.inputHata:''}`}
-                style={{width:64,textAlign:'center',padding:'8px 4px',...(hatalar.captcha?{}:{borderColor:SARI})}}
-                placeholder="?" value={captchaInput}
-                onChange={e => setCaptchaInput(e.target.value)} />
-              {hatalar.captcha && <span className={styles.hata}>{hatalar.captcha}</span>}
-            </div>
+            {/* Captcha kaldirildi */}
 
             {/* SÖZLEŞMELER */}
             <div className={styles.sozlesmeBox}>

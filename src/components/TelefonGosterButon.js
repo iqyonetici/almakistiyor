@@ -1,6 +1,7 @@
 // src/components/TelefonGosterButon.js
 
 import { useState, useEffect } from 'react'
+import { Phone } from 'lucide-react'
 
 function formatTelefon(telefon) {
   const s = (telefon || '').replace(/\D/g, '')
@@ -121,7 +122,7 @@ export default function TelefonGosterButon({ ilanId, kullaniciEmail }) {
   if (durum === 'acik' && telefon) return (
     <div style={{display:'flex',flexDirection:'column',gap:3}}>
       <a href={`tel:${telefon}`} style={{...baseBtn, background:'#0D7A6B', color:'#fff', borderColor:'#0D7A6B', textDecoration:'none'}}>
-        📞 {formatTelefon(telefon)}
+        <Phone size={15} color="#fff" /> {formatTelefon(telefon)}
       </a>
       {kalanHak !== null && (
         <p style={{fontSize:11,color:'#9ca3af',textAlign:'center',margin:0}}>
@@ -134,7 +135,7 @@ export default function TelefonGosterButon({ ilanId, kullaniciEmail }) {
   // Gizli
   return (
     <button style={{...baseBtn, background:'#fff', color:'#1f2937', borderColor:'#e5e7eb'}} onClick={telefonuGoster}>
-      <span style={{fontSize:15}}>📞</span> Telefonu Göster
+      <Phone size={15} color="#0D7A6B" /> Telefonu Göster
     </button>
   )
 }

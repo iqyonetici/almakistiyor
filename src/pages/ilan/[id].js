@@ -120,9 +120,67 @@ export default function IlanDetay({ ilkIlan }) {
 
   const katLabels = {emlak:'Emlak',vasita:'Vasıta','ikinci-el':'İkinci El',mobilya:'Mobilya',elektronik:'Elektronik','sanayi':'Sanayi'}
   const kat = katLabels[ilan.kategori] || ilan.kategori || 'İlan'
+  function lokEk(k) {
+    if (!k) return 'da'
+    const unlu = ['a','e','ı','i','o','ö','u','ü']
+    const kalin = ['a','ı','o','u']
+    const sert = ['ç','f','h','k','p','s','ş','t']
+    let u = ''
+    for (let i = k.length - 1; i >= 0; i--) { const h = k[i].toLowerCase(); if (unlu.includes(h)) { u = h; break } }
+    const son = k.slice(-1).toLowerCase()
+    return (kalin.includes(u) ? (sert.includes(son) ? 'ta' : 'da') : (sert.includes(son) ? 'te' : 'de'))
+  }
   const katConf = getKatConfig(ilan.kategori, ilan.emlak_tip)
   const sehirIlce = [ilan.sehir, ilan.ilce].filter(Boolean).join(' / ')
-  const baslik = `${sehirIlce ? sehirIlce + ' — ' : ''}${kat} arıyorum`
+  const baslik = (() => {
+    const ilkKonum = (ilan.konumlar && ilan.konumlar.length > 0) ? ilan.konumlar[0] : null
+    const bsehir = ilkKonum ? ilkKonum.sehir : ilan.sehir
+    const bilce = ilkKonum ? ilkKonum.ilce : ilan.ilce
+    const yer = bilce || bsehir || ''
+    const yerOnek = yer ? `${yer}'${lokEk(yer)} ` : ''
+    const yol = Array.isArray(ilan.kategori_yol) ? ilan.kategori_yol : []
+    if (ilan.kategori === 'vasita') {
+      let aracAdi = ''
+      if (yol.length >= 4) {
+        aracAdi = yol.slice(2).map(k => k?.label).filter(Boolean).join(' ')
+      } else if (yol.length === 3) {
+        aracAdi = yol[2]?.label || ''
+      } else {
+        aracAdi = ilan.markalar || (yol[yol.length-1]?.label) || 'Araç'
+      }
+      return `${aracAdi || 'Araç'} arıyorum`
+    }
+    const islemOnek = ilan.kategori === 'emlak'
+      ? (ilan.islem_turu === 'kirala' ? 'Kiralık ' : ilan.islem_turu === 'satin-al' ? 'Satılık ' : '')
+      : ''
+    let neAraniyor = ''
+    if (ilan.kategori === 'emlak') {
+      const islemKelimeleri = ['satılık','kiralık','devren','turistik']
+      const sonYolLabel = yol[yol.length - 1]?.label || ''
+      const sonYolIslemMi = islemKelimeleri.some(k => sonYolLabel.toLowerCase().includes(k))
+      neAraniyor = ilan.emlak_tip || (!sonYolIslemMi ? sonYolLabel : '') || 'Emlak'
+    } else if (yol.length > 0) {
+      neAraniyor = yol[yol.length - 1]?.label || ''
+    }
+    if (ilan.kategori === 'is-makineleri' && neAraniyor) {
+      const onek = ilan.islem_turu === 'kirala' ? 'Kiralık ' : ilan.islem_turu === 'satin-al' ? 'Satılık ' : ''
+      return `${onek}${neAraniyor} arıyorum`
+    }
+    if (ilan.kategori === 'is-ilanlari' && neAraniyor) {
+      return `${neAraniyor} işi arıyorum`
+    }
+    if (ilan.kategori === 'hizmetler' && neAraniyor) {
+      return `${neAraniyor} hizmeti arıyorum`
+    }
+    if (ilan.kategori === 'yedek-parca-aksesuar-donanim-tuning' && neAraniyor) {
+      return `${neAraniyor} arıyorum`
+    }
+    if (neAraniyor) {
+      return `${yerOnek}${islemOnek}${neAraniyor} arıyorum`
+    }
+    const s = [bsehir, bilce].filter(Boolean).join(' ')
+    return (s ? s + ' — ' : '') + (ilan.aciklama?.slice(0, 50) || 'İlan')
+  })()
   const sehirSlug = sehirIsimdenSlugBul(ilan.sehir)
   const benzerLink = sehirSlug ? `/kategori/${ilan.kategori}/${sehirSlug}` : `/kategori/${ilan.kategori}`
   const fiyat = ilan.fiyat_min && ilan.fiyat_max

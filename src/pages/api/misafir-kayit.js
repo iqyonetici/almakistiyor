@@ -147,6 +147,13 @@ export default async function handler(req, res) {
       console.error('İlan hatası:', ilanError)
       return res.status(500).json({ hata: 'İlan oluşturulamadı' })
     }
+    // Admin'e bildirim maili gonder (hata olursa akisi durdurmasin)
+    try {
+      const { adminYeniIlanMaili } = await import('../../lib/mail')
+      await adminYeniIlanMaili(ilan.aciklama || ilanData.kategori, ilanData.kategori, ilanData.sehir, ilan.id)
+    } catch (mailErr) {
+      console.error('Admin bildirim maili hatasi:', mailErr)
+    }
 
     // İlan başlığını anlamlı şekilde oluştur (mail için)
     let ilanBaslik = 'Talebiniz'
