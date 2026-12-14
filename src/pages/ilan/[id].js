@@ -56,10 +56,18 @@ function maskedName(ad, soyad) {
 
 export async function getServerSideProps({ params }) {
   const { id } = params
-  const { data } = await supabase.from('ilanlar').select('*').eq('id', id).single()
+  const { data, error } = await supabase.from('ilanlar').select('*').eq('id', id).single()
+  // Veritabani gecici olarak ulasilamazsa 500 don: Google bos sayfayi kaydetmez, sonra tekrar dener
+  if (error && error.code !== 'PGRST116') {
+    throw new Error('Ilan yuklenemedi: ' + (error.message || 'bilinmeyen hata'))
+  }
+  // Ilan yoksa (silinmis / hic olmamis) gercek 404 don
+  if (!data) {
+    return { notFound: true }
+  }
   return {
     props: {
-      ilkIlan: data || null,
+      ilkIlan: data,
     },
   }
 }
