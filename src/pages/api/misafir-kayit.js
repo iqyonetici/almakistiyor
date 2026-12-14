@@ -10,7 +10,7 @@ const supabase = createClient(
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ hata: 'Sadece POST' })
 
-  const { ad, soyad, email, telefon, sifre, ilanData } = req.body
+  const { ad, soyad, email, telefon, sifre, ilanData, davetKodu } = req.body
 
   if (!email || !ad || !telefon || !sifre) {
     return res.status(400).json({ hata: 'Tüm alanlar zorunlu' })
@@ -89,6 +89,7 @@ export default async function handler(req, res) {
           paket: 'ucretsiz',
           gunluk_ilan_hakki: 3,
           gunluk_mesaj_hakki: 1,
+          davet_eden_kodu: (typeof davetKodu === 'string' && /^[a-z0-9]{4,16}$/i.test(davetKodu)) ? davetKodu.toLowerCase() : null,
         })
         .select()
         .single()

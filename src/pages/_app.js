@@ -55,6 +55,19 @@ function AppBanner() {
   )
 }
 
+// Davet linki (?davet=KOD) ile gelen ziyaretcinin kodunu 30 gun sakla
+function DavetYakala() {
+  useEffect(() => {
+    try {
+      const kod = new URLSearchParams(window.location.search).get('davet')
+      if (kod && /^[a-z0-9]{4,16}$/i.test(kod)) {
+        localStorage.setItem('davet_kodu', JSON.stringify({ kod: kod.toLowerCase(), ts: Date.now() }))
+      }
+    } catch (e) {}
+  }, [])
+  return null
+}
+
 export default function App({ Component, pageProps }) {
   return (
     <AuthProvider>
@@ -93,6 +106,7 @@ export default function App({ Component, pageProps }) {
         />
       </Head>
       <AppBanner />
+      <DavetYakala />
       <Component {...pageProps} />
       <Analytics />
     </AuthProvider>

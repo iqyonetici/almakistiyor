@@ -3,6 +3,17 @@ import { supabase } from '../lib/supabase'
 
 const AuthContext = createContext(null)
 
+// Davet linkinden gelen kod (30 gunden eskiyse yok sayilir)
+export function davetKoduOku() {
+  try {
+    const ham = localStorage.getItem('davet_kodu')
+    if (!ham) return null
+    const { kod, ts } = JSON.parse(ham)
+    if (!kod || Date.now() - ts > 30 * 24 * 60 * 60 * 1000) return null
+    return kod
+  } catch (e) { return null }
+}
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
   const [yuklendi, setYuklendi] = useState(false)
@@ -99,6 +110,7 @@ export function AuthProvider({ children }) {
           sehir: sehir || null,
           ilce: ilce || null,
           paket: 'ucretsiz',
+          davet_eden_kodu: davetKoduOku(),
         }])
       }
       return { data }

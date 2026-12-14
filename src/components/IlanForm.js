@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react'
+import { davetKoduOku } from '../context/AuthContext'
 import { sehirler, getIlceler } from '../data/sehirler'
 import { KATEGORILER } from '../data/kategoriler'
 import { VASITA_TREE, getModeller, getVersiyonlar } from '../data/vasita'
@@ -1003,6 +1004,7 @@ export default function IlanForm({ open, onClose, onSubmit, user, kategoriAgaci,
           telefon: data.telefon,
           sifre: data.sifre,
           ilanData: data,
+          davetKodu: davetKoduOku(),
         })
       })
       const sonuc = await res.json()

@@ -209,6 +209,30 @@ export default function Panel() {
             </div>
           )}
 
+          {user.davet_kodu && (() => {
+            const link = 'https://almakistiyor.com/?davet=' + user.davet_kodu
+            const sayi = user.basarili_davet || 0
+            const kalan = 3 - (sayi % 3)
+            const mesaj = 'Ne almak istiyorsan yaz, satıcılar sana gelsin. Ücretsiz: ' + link
+            return (
+              <div className={styles.proKart}>
+                <div className={styles.proIcon}>🎁</div>
+                <div className={styles.proText}>
+                  <strong>Arkadaşını davet et</strong><br />
+                  Davet ettiğin 3 kişi ilk ilanını verip onaylanınca <strong>1 ay Pro</strong> senin.<br />
+                  Başarılı davet: <strong>{sayi}</strong> · Pro'ya kalan: <strong>{kalan}</strong>
+                </div>
+                <div style={{fontSize:12, wordBreak:'break-all', margin:'8px 0', color:'var(--text-2)'}}>{link}</div>
+                <div style={{display:'flex', gap:8, flexWrap:'wrap'}}>
+                  <button type="button" className={styles.proBtn}
+                    onClick={() => { try { navigator.clipboard.writeText(link) } catch (e) {} }}>Linki kopyala</button>
+                  <a className={styles.proBtn} target="_blank" rel="noopener noreferrer"
+                    href={'https://wa.me/?text=' + encodeURIComponent(mesaj)}>WhatsApp'ta paylaş</a>
+                </div>
+              </div>
+            )
+          })()}
+
           <button className={styles.cikisBtn} onClick={() => { cikisYap(); router.push('/') }}>← Çıkış Yap</button>
         </aside>
 
