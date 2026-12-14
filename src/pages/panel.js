@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+﻿import { useState, useEffect } from 'react'
 import Head from 'next/head'
 import { useRouter } from 'next/router'
 import { useAuth } from '../context/AuthContext'
@@ -225,7 +225,7 @@ export default function Panel() {
                 <div style={{fontSize:12, wordBreak:'break-all', margin:'8px 0', color:'rgba(255,255,255,0.85)'}}>{link}</div>
                 <div style={{display:'flex', gap:8, flexWrap:'wrap'}}>
                   <button type="button" className={styles.proBtn}
-                    style={{background:'none', border:'none', padding:0, cursor:'pointer', font:'inherit'}}
+                    style={{background:'none', border:'none', padding:0, cursor:'pointer', fontFamily:'inherit'}}
                     onClick={(e) => { const b = e.currentTarget; try { navigator.clipboard.writeText(link); b.textContent = 'Kopyalandı ✓'; setTimeout(() => { b.textContent = 'Linki kopyala' }, 2000) } catch (err) {} }}>Linki kopyala</button>
                   <a className={styles.proBtn} target="_blank" rel="noopener noreferrer"
                     href={'https://wa.me/?text=' + encodeURIComponent(mesaj)}>WhatsApp'ta paylaş</a>
