@@ -222,10 +222,11 @@ export default function Panel() {
                   Davet ettiğin 3 kişi ilk ilanını verip onaylanınca <strong>1 ay Pro</strong> senin.<br />
                   Başarılı davet: <strong>{sayi}</strong> · Pro'ya kalan: <strong>{kalan}</strong>
                 </div>
-                <div style={{fontSize:12, wordBreak:'break-all', margin:'8px 0', color:'var(--text-2)'}}>{link}</div>
+                <div style={{fontSize:12, wordBreak:'break-all', margin:'8px 0', color:'rgba(255,255,255,0.85)'}}>{link}</div>
                 <div style={{display:'flex', gap:8, flexWrap:'wrap'}}>
                   <button type="button" className={styles.proBtn}
-                    onClick={() => { try { navigator.clipboard.writeText(link) } catch (e) {} }}>Linki kopyala</button>
+                    style={{background:'none', border:'none', padding:0, cursor:'pointer', font:'inherit'}}
+                    onClick={(e) => { const b = e.currentTarget; try { navigator.clipboard.writeText(link); b.textContent = 'Kopyalandı ✓'; setTimeout(() => { b.textContent = 'Linki kopyala' }, 2000) } catch (err) {} }}>Linki kopyala</button>
                   <a className={styles.proBtn} target="_blank" rel="noopener noreferrer"
                     href={'https://wa.me/?text=' + encodeURIComponent(mesaj)}>WhatsApp'ta paylaş</a>
                 </div>
